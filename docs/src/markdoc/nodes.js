@@ -40,6 +40,14 @@ const nodes = {
       )
     },
   },
+  table: {
+    ...defaultNodes.table,
+    transform(node, config) {
+      return new Tag('div', { className: 'overflow-x-auto' }, [
+        new Tag('table', node.transformAttributes(config), node.transformChildren(config)),
+      ])
+    },
+  },
   th: {
     ...defaultNodes.th,
     attributes: {

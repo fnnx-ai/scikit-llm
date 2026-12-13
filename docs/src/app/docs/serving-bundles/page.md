@@ -2,7 +2,7 @@
 title: Serving bundles
 ---
 
-An `.fnnx` bundle runs under the FNNX runtime without any scikit-llm client code. The serving process needs scikit-llm installed, and the bundle pins the version and the provider extras it requires. The code that calls it talks to `fnnx.runtime.Runtime` and sees only JSON.
+A saved `.fnnx` bundle runs under the [FNNX](https://fnnx.ai) runtime. [Saving and loading](/docs/saving-and-loading) explains what a bundle contains. The serving process needs scikit-llm installed, at the version and with the extras the bundle lists. The code that calls the bundle sends and receives plain JSON.
 
 ```python
 from fnnx.runtime import Runtime
@@ -16,22 +16,22 @@ runtime.compute(
 # {'predictions': ['positive']}
 ```
 
-`compute` takes the input channels as its first argument and the dynamic attributes as its second. The bundle declares one channel of each: `X` for the batch and `predictions` for the answer. Both carry plain JSON — a list of strings for a text estimator, a list of integers for a fitted `ClusterLabeler`, and on the way back a list of labels, label lists, numbers, vectors or records. A filled sample serializes as `null`, including the `NaN` a `RubricScorer` fills with. Nothing is converted to numpy. That conversion is what [`skllm.load`](/docs/saving-and-loading) adds on top of this same path.
+The first argument holds the input and the second holds the dynamic attributes, which carry keys and per-call settings. The input goes in `X`, and the answer comes back in `predictions`. For most estimators, `X` is a list of strings. For a fitted cluster labeler, it is a list of cluster ids. A failed sample comes back as `null`. The runtime does not convert anything to numpy. That conversion is what [`skllm.load`](/docs/saving-and-loading) adds.
 
 ## Dynamic attributes
 
-Everything a call may vary arrives as a dynamic attribute. Which names a given bundle accepts is fixed at save time and readable from its manifest.
+Each bundle declares the dynamic attributes it accepts when you save it. You can read them from the bundle's manifest.
 
 | Attribute | Carries |
 | --- | --- |
-| `<provider>_api_key` | the key for an unaliased provider in the graph, e.g. `openai_api_key` |
-| `credential_<alias>` | the key for one aliased estimator, e.g. `credential_team_a` |
-| `<provider>_base_url` | where that provider is reached |
-| `overrides` | generation params for this call |
+| `<provider>_api_key` | key for a provider, e.g. `openai_api_key` |
+| `credential_<alias>` | key for an aliased estimator |
+| `<provider>_base_url` | provider address |
+| `overrides` | generation parameters for this call |
 
-A bundle whose estimators are all aliased declares no provider-level key at all, because an aliased estimator resolves its credential strictly by name. A keyless provider such as Ollama declares only its base URL.
+A provider used only by aliased estimators gets no `<provider>_api_key`, because aliased estimators look up their key by alias. A provider without keys, such as Ollama, gets only a base URL.
 
-Undeclared names are rejected rather than ignored, which is what makes a typo visible instead of silently ineffective:
+The bundle rejects any name it did not declare, so a typo fails instead of being ignored:
 
 ```python
 runtime.compute({"X": ["..."]}, {"temperatura": "0.3"})
@@ -39,34 +39,36 @@ runtime.compute({"X": ["..."]}, {"temperatura": "0.3"})
 # This bundle declares ['openai_api_key', 'openai_base_url', 'overrides'].
 ```
 
-`overrides` is a JSON object of generation params to apply over the ones stored in the bundle. For a bundle holding a single estimator the object is flat. For a composite one — a pipeline or a `ConsensusClassifier` — it is keyed by estimator alias, so one member can be tuned without touching the others. An alias the bundle does not hold is rejected the same way an undeclared attribute is.
+## Generation parameters
+
+`overrides` is a JSON object of generation parameters. They apply on top of the parameters saved in the bundle, for this call only. For a bundle with one estimator, the object is flat. For a pipeline or a consensus classifier, key it by estimator alias, so you can tune one member and leave the others alone. An unknown alias is rejected.
 
 ```python
 runtime.compute({"X": ["..."]}, {"overrides": {"temperature": 0.2}})
 
 runtime.compute(
     {"X": ["..."]},
-    {"overrides": {"careful": {"temperature": 0.9}}},  # composite bundle
+    {"overrides": {"careful": {"temperature": 0.9}}},  # bundle with aliased members
 )
 ```
 
-A single-estimator bundle additionally declares one flat attribute per generation param it already stores, so a deployment UI can expose `temperature` as its own field instead of asking for a nested JSON blob. Params the bundle stores nothing for have no flat name and go through `overrides`.
-
-{% callout title="Strings that mean numbers" %}
-Attributes usually reach a deployment through an OpenAPI schema that types every one of them as a string, so `"0.3"` is a normal way to send a temperature. A single-estimator bundle coerces such values: `"0.3"` becomes `0.3`, `"128"` becomes `128`. A param the bundle stores as a string is left alone, since its declared type is text — retyping OpenAI's `user` or Ollama's `keep_alive` would break it. The alias-keyed overrides of a composite bundle travel as the JSON they arrive as, because nothing records which of a member's params are strings by intent.
-{% /callout %}
-
-The `overrides` object may itself arrive as JSON text, for gateways that cannot send a nested object:
+If a gateway cannot send a nested object, send `overrides` as a JSON string instead:
 
 ```python
 runtime.compute({"X": ["..."]}, {"overrides": '{"temperature": 0.5}'})
 ```
 
+A bundle with one estimator also accepts each saved parameter as its own attribute. For example, a bundle saved with `model_params={"temperature": 0.3}` accepts a `temperature` attribute. A deployment form can then show it as a separate field. Parameters that were not saved go through `overrides`.
+
+{% callout title="Numbers sent as strings" %}
+Deployment platforms often send every attribute as a string. A bundle with one estimator turns number strings back into numbers, so `"0.3"` becomes `0.3`. A parameter saved as a string stays a string. A bundle with several estimators passes their overrides on unchanged.
+{% /callout %}
+
 ## Where credentials come from
 
-A dynamic attribute wins if one is present. Otherwise the bundle resolves the credential through the serving process's own [config layers](/docs/credentials-and-configuration), exactly as a live estimator would: an active `config_context`, then the environment variable the declaration names. A process that exports `OPENAI_API_KEY` serves the bundle above with an empty attribute dict.
+A key passed as a dynamic attribute is used first. Without one, the bundle looks up the key in the serving process's [configuration](/docs/credentials-and-configuration): an active `config_context`, then the environment variable. A process with `OPENAI_API_KEY` set can serve the bundle above with an empty attribute dict.
 
-When nothing resolves, the call fails naming the attribute and the variable that would have supplied it:
+If no key is found, the call fails with a message that names the attribute and the environment variable:
 
 ```text
 MissingCredentialError: No credential for the 'openai_api_key' dynamic attribute
@@ -74,17 +76,17 @@ of this bundle. Pass it in the call's dynamic attributes, or provide it to the
 serving process as OPENAI_API_KEY.
 ```
 
-If the serving process set `allow_env_fallback=False`, the message says the environment is being ignored rather than pointing at a variable that cannot be read. Credentials never touch estimator state: the resolved values are applied as a `config_context` around the call and are gone when it returns.
+With `allow_env_fallback=False`, the message says that the environment is ignored instead. Keys are used for the call only. They are never stored on the estimator.
 
 ## Concurrency
 
-`compute` is blocking. `compute_async` runs the same work on the handler's worker pool, so a server can await several calls without blocking its event loop:
+`compute` blocks until it returns. `compute_async` runs the same work on the runtime's worker pool, so a server can wait on several calls at once:
 
 ```python
 answer = await runtime.compute_async({"X": ["..."]}, {})
 ```
 
-The pool belongs to the handler, not to scikit-llm. The default `LocalHandler` is configured by `LocalHandlerConfig`, whose `n_workers` defaults to `1` — so with the default configuration, concurrent `compute_async` calls serialize. Raise it to overlap them:
+The pool has one worker by default, so concurrent calls run one after another. Raise `n_workers` to run them in parallel:
 
 ```python
 from fnnx.handlers.local import LocalHandlerConfig
@@ -92,11 +94,11 @@ from fnnx.handlers.local import LocalHandlerConfig
 runtime = Runtime("model.fnnx", handler_config=LocalHandlerConfig(n_workers=8))
 ```
 
-This is a separate knob from the concurrency inside one call. How many requests a single batch has in flight is the estimator's [`max_concurrency`](/docs/batch-execution-and-error-handling), which is part of the saved state and cannot be changed per call. `n_workers` bounds how many batches the runtime works on at once, `max_concurrency` bounds the requests within each of them, so the two multiply.
+`n_workers` limits how many calls run at once. Inside each call, the estimator's [`max_concurrency`](/docs/batch-execution-and-error-handling) limits how many requests run at once. That value is saved in the bundle and cannot change per call. The two limits multiply.
 
 ## Serving over HTTP
 
-Nothing about the runtime is web-framework specific: a bundle is loaded once at startup and called per request.
+The runtime works with any web framework. Load the bundle once at startup and call it for each request:
 
 ```python
 from fastapi import FastAPI
@@ -118,8 +120,8 @@ async def predict(batch: Batch) -> dict:
     return {"predictions": answer["predictions"]}
 ```
 
-The empty attribute dict leaves every credential to the process environment, which is where a container usually keeps it. Passing them per request instead — from a header, or from a secret the platform binds — is a matter of building that second argument, and the names to build it from are the ones the bundle declares.
+The empty attribute dict means every key comes from the process environment. To pass keys per request instead, for example from a header, put them in that dict under the names the bundle declares.
 
 {% callout type="warning" title="Load only bundles you trust" %}
-Running a bundle executes its packaged code and unpickles its state.
+Running a bundle runs the code inside it.
 {% /callout %}

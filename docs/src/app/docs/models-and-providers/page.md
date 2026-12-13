@@ -2,37 +2,38 @@
 title: Models and providers
 ---
 
-Every estimator that talks to a language model takes a `model` string of the form `provider::model_id`. The prefix selects a provider, and the part after the separator travels to that provider verbatim.
-
-A provider is the service that answers the request. A backend is the adapter object registered under its prefix, which is what `skllm.register_backend` adds and replaces.
+Every estimator takes a `model` string of the form `provider::model_id`. The prefix picks the provider. The model id goes to that provider unchanged.
 
 ```python
 from skllm import ZeroShotClassifier
 
 ZeroShotClassifier(model="openai::gpt-5.6-sol")
 ZeroShotClassifier(model="anthropic::claude-sonnet-5")
-ZeroShotClassifier(model="google::gemini-2.5-flash")
+ZeroShotClassifier(model="google::gemini-3.5-flash")
 ```
 
-A string without a separator is read as OpenAI, so `model="gpt-5"` and `model="openai::gpt-5"` name the same model. Every estimator that issues chat requests defaults to `openai::gpt-5.6-sol`. `Vectorizer` defaults to `openai::text-embedding-3-small`, since it issues embedding requests instead.
+A string without `::` means OpenAI, so `"gpt-5"` and `"openai::gpt-5"` are the same model. Text estimators default to `openai::gpt-5.6-sol`, and `Vectorizer` defaults to `openai::text-embedding-3-small`.
 
-The string is parsed when the estimator resolves its backend, which happens at `fit` and again before each `predict` or `transform`. A malformed string with an empty provider or an empty model id raises `ValueError` there. An unregistered prefix does the same, with a message listing the prefixes that are registered.
+The string is checked at `fit` and before each `predict` or `transform`. An empty provider, an empty model id or an unknown prefix raises `ValueError`. For an unknown prefix, the message lists the prefixes you can use.
 
 ## Built-in providers
 
-Five providers ship with the library. Their backends are imported on first use, so a missing extra only ever raises for the provider a model string actually asks for.
+Six providers are built in. Each one loads only when a model string asks for it, so a missing extra causes an error only for its own provider.
 
-| Prefix | Install | Chat | Structured outputs | Embeddings | Credentials |
-| --- | --- | --- | --- | --- | --- |
-| `openai::` | `scikit-llm` | yes | native JSON Schema | yes | `OPENAI_API_KEY` |
-| `ollama::` | `scikit-llm` | yes | native, OpenAI-compatible | yes | none required |
-| `anthropic::` | `scikit-llm[anthropic]` | yes | forced tool use | no | `ANTHROPIC_API_KEY` |
-| `google::` | `scikit-llm[google]` | yes | response schema | yes | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
-| `litellm::` | `scikit-llm[litellm]` | yes | native where LiteLLM reports support | yes | each provider's own variables |
+| Prefix | Extra | API key variable |
+| --- | --- | --- |
+| `openai::` | none | `OPENAI_API_KEY` |
+| `ollama::` | none | not needed |
+| `anthropic::` | `anthropic` | `ANTHROPIC_API_KEY` |
+| `google::` | `google` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
+| `litellm::` | `litellm` | read by LiteLLM |
+| `typesafe::` | `typesafe` | `TYPESAFE_API_KEY` |
 
-Structured output is how classification, extraction, tagging and scoring constrain an answer, and each provider exposes it differently. OpenAI and Ollama take a JSON Schema as the response format. Anthropic gets the schema as the input schema of a tool it is forced to call, and the tool arguments are the answer. Google receives it as a response schema alongside a JSON mime type. LiteLLM asks its own catalog whether the target model supports response schemas, and where it does not, the schema is folded into the last message as an instruction to answer with matching JSON. The estimator validates the answer either way, so a provider that ignores the constraint produces a sample failure rather than an unusable prediction.
+Install an extra with `pip install scikit-llm[<extra>]`.
 
-Anthropic offers no embedding models, and its backend has no embeddings path, so a `Vectorizer` pointed at it fails with a `BackendError` saying so. The same applies indirectly to [Dynamic few-shot classification](/docs/dynamic-few-shot-classification), which retrieves its examples by embedding them. On a provider with no default embedding model, pass a `vectorizer` explicitly. That means `anthropic`, but also `ollama`, `litellm` and custom backends, where the model id depends on the deployment.
+All providers except TypeSafe generate text. Classification, extraction, tagging and scoring ask them for an answer that matches a JSON schema. Each provider has its own way to do this, and the estimator checks the answer in all cases. An answer that does not match becomes a failed sample.
+
+Anthropic and TypeSafe have no embedding models. `Vectorizer` fails on them. [Dynamic few-shot classification](/docs/dynamic-few-shot-classification) also needs embeddings, so with these providers you pass an embedding model yourself. Do the same for Ollama, LiteLLM and custom providers, because their embedding model depends on your setup.
 
 ```python
 from skllm import DynamicFewShotClassifier, Vectorizer
@@ -44,12 +45,30 @@ DynamicFewShotClassifier(
 ```
 
 {% callout title="Google means the Gemini API" %}
-The `google::` prefix is the Gemini API through the `google-genai` package, authenticated with an API key. Vertex AI is a different service with a different authentication model. Reach it through `litellm::vertex_ai/...`.
+The `google::` prefix uses the Gemini API with an API key. Vertex AI uses a different login, so reach it through `litellm::vertex_ai/...`.
 {% /callout %}
+
+## TypeSafe models
+
+TypeSafe's System One models, such as `typesafe::jev-latest`, do not generate text. They answer typed questions with probabilities. For this reason they work only with the classifiers and with `RubricScorer`. Any other estimator raises `ValueError` when you fit or use it.
+
+```python
+from skllm import ZeroShotClassifier
+
+clf = ZeroShotClassifier(model="typesafe::jev-latest")
+```
+
+With a TypeSafe model, `predict_proba` returns the model's own probabilities, and `predict` picks the most probable class. A multi-label classifier returns every label with a probability above one half. Some options from other providers do not apply:
+
+- `n_predictors` and `prompt_template` must stay unset.
+- A classifier can have at most 255 classes.
+- A rubric scale must be two whole numbers at most 9 apart, such as `(1, 10)`. The default `(0, 10)` is too wide.
+
+`RubricScorer` treats each whole number of the scale as one level and returns the probability-weighted average level.
 
 ## Custom endpoints
 
-Any OpenAI-compatible endpoint is `openai::` plus a `base_url`. The model id is whatever that endpoint serves.
+Any OpenAI-compatible server works with `openai::` and a `base_url`. Use the model id that the server expects.
 
 ```python
 from skllm import Summarizer
@@ -57,34 +76,24 @@ from skllm import Summarizer
 Summarizer(model="openai::my-model", base_url="http://localhost:8000/v1")
 ```
 
-`base_url` resolves through the same layers as every other connection setting: the estimator parameter, then an active `config_context(<provider>_base_url=...)`, then the environment variable — `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL` and so on, or `OLLAMA_HOST` for Ollama. See [Credentials and configuration](/docs/credentials-and-configuration) for the full order.
+You can also set the URL with `config_context(openai_base_url=...)` or with the provider's environment variable, such as `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL`. [Credentials and configuration](/docs/credentials-and-configuration) gives the full lookup order.
 
-Ollama is the OpenAI backend pointed at Ollama's own OpenAI-compatible endpoint, defaulting to `http://localhost:11434/v1`.
+Ollama uses its OpenAI-compatible endpoint at `http://localhost:11434/v1` by default. Set `OLLAMA_HOST` to use another server. A host without a port gets port 11434, and `/v1` is added when missing, so `OLLAMA_HOST=my-server` becomes `http://my-server:11434/v1`. Ollama needs no key. If a proxy in front of it asks for one, pass it with `api_key=` or `OLLAMA_API_KEY`.
 
 ```python
-Summarizer(model="ollama::llama3")
+Summarizer(model="ollama::llama3.2")
 ```
 
-{% callout title="How OLLAMA_HOST is normalized" %}
-A host without a port gets Ollama's default port 11434, as its own clients assume. An `https` scheme is read as a fronted deployment on 443. A missing `/v1` suffix is appended, so `OLLAMA_HOST=my-server` becomes `http://my-server:11434/v1`.
-{% /callout %}
-
-Ollama requires no credential. An endpoint that does authenticate, such as a proxy in front of a shared server, still accepts one through `api_key=`, `config_context(ollama_api_key=...)` or `OLLAMA_API_KEY`.
-
-Azure OpenAI, Bedrock and Vertex AI go through `litellm::`, where the model id is LiteLLM's own and the credentials are the ones LiteLLM reads for that provider.
+Azure OpenAI, Bedrock and Vertex AI work through `litellm::`, with LiteLLM's own model names. LiteLLM reads the credentials for these services from the environment itself, for example `AZURE_API_KEY` or the `AWS_*` variables. A key you pass with `api_key=` or `LITELLM_API_KEY` is forwarded to LiteLLM.
 
 ```python
 Summarizer(model="litellm::azure/my-deployment")
-Summarizer(model="litellm::vertex_ai/gemini-2.5-pro")
+Summarizer(model="litellm::vertex_ai/gemini-3.5-flash")
 ```
 
-{% callout title="LiteLLM keeps its own credentials" %}
-The `litellm::` backend declares no canonical credential variable, so no key is required of it. One supplied through `api_key=`, `config_context(litellm_api_key=...)` or `LITELLM_API_KEY` is forwarded to LiteLLM. Everything else — `AZURE_API_KEY`, `AWS_*`, application default credentials — is read by LiteLLM itself, from the environment, exactly as its own documentation describes.
-{% /callout %}
+## Request parameters
 
-## Provider request parameters
-
-`model_params` is a mapping passed to the provider verbatim: temperature, token limits, reasoning effort, thinking budgets, whatever that provider takes. Nothing is validated against an allow-list, so an unsupported parameter surfaces the provider's own error rather than a scikit-llm one.
+`model_params` passes extra parameters to the provider, such as temperature, token limits or reasoning effort. Scikit-LLM does not check them. A parameter the provider does not accept gives the provider's own error.
 
 ```python
 ZeroShotClassifier(
@@ -93,15 +102,15 @@ ZeroShotClassifier(
 )
 ```
 
-Where the SDK takes a fixed set of keyword arguments, as OpenAI's and Anthropic's do, a parameter it does not name is routed through the request body instead. A deployment-specific knob such as Ollama's `num_ctx` therefore reaches the provider rather than failing locally as a `TypeError`.
+Scikit-LLM adds `temperature: 0` to requests, and `reasoning_effort: "none"` for OpenAI models, unless you set them yourself. TypeSafe gets neither. If a model rejects one of these defaults, Scikit-LLM removes it and sends the request again. It remembers this for that model until the process ends. Your own `model_params` are never removed.
 
-scikit-llm injects two defaults of its own, and only for parameters the caller did not set: `temperature: 0` on every provider, plus `reasoning_effort: "none"` on OpenAI, which exposes a request parameter for it. They are advisory. A model that rejects one has that default stripped, the request retried without it, and the rejection remembered for that model for the rest of the process. Values in `model_params` are never rewritten or stripped that way.
+Sampled voting with `n_predictors` drops the temperature default so the votes can differ. See [Zero-shot classification](/docs/zero-shot-classification). To change parameters from outside the estimator, use `config_context(overrides=...)`, described in [Credentials and configuration](/docs/credentials-and-configuration).
 
-Sampled voting drops the temperature default so the votes can differ. See [Zero-shot classification](/docs/zero-shot-classification) for `n_predictors`. Generation parameters can also be changed from the outside, without touching the estimator, through `config_context(overrides={...})` — see [Credentials and configuration](/docs/credentials-and-configuration).
+## Adding your own provider
 
-## Registering a custom backend
+Register a backend object under a new prefix with `skllm.register_backend`. A prefix uses lowercase letters, digits, `_` and `-`, and starts with a letter. Registering an existing prefix replaces it, including built-in ones.
 
-A provider prefix is one backend object, registered at runtime with `skllm.register_backend`. The prefix must match `^[a-z][a-z0-9_-]*\Z`, which is lowercase letters, digits, underscores and hyphens, starting with a letter. Registering a prefix that already exists replaces it, built-ins included.
+The shortest way to write a backend is to subclass `BaseBackend` and implement `_chat` and `_structured`. Add `_embed` if the provider has embeddings. Without it, embedding requests raise `BackendError`. The base class handles credentials, the endpoint, timeouts, retries and the default parameters.
 
 ```python
 from collections.abc import Mapping, Sequence
@@ -140,14 +149,8 @@ skllm.register_backend("mycorp", MyCorpBackend())
 skllm.ZeroShotClassifier(model="mycorp::internal-1")
 ```
 
-`register_backend` accepts anything satisfying the `Backend` protocol: a `provider` attribute, a `credential_env_var` attribute, and `chat()`, `structured()` and `embed()` methods. An object without that surface is rejected with a `TypeError` naming what a backend has to expose.
+Each method returns a `Response` with the content and a `Usage` record of requests and tokens. Scikit-LLM uses that record for its [usage and cost reports](/docs/batch-execution-and-error-handling).
 
-Subclassing `BaseBackend` is the shorter route to that surface. It resolves credentials, base URL, timeout and retry budget for each call, injects the determinism defaults and runs the retry loop, then hands the subclass an already-resolved `ResolvedConnection` and the effective request parameters. The subclass implements `_chat` and `_structured`, and `_embed` if the provider embeds. One that does not implement `_embed` raises `BackendError` when something asks it to, which is how the Anthropic backend behaves.
+`transient_errors` lists the exceptions that are worth a retry. Only these are retried. `credential_env_var` names the API key variable, and a saved bundle lists it as a required secret. Set it to `None` if the provider needs no key.
 
-Turns arrive as `Message(role, content)` pairs, and each hook returns a `Response`: the content, plus a `Usage` record of requests and token counts. That record is what feeds `usage_` and the cost estimates described in [Batch execution and error handling](/docs/batch-execution-and-error-handling).
-
-`transient_errors` lists the exception types that earn another attempt. Only the backend knows which of its SDK's errors are transient, so the base class retries exactly what the backend declares, bounded by the `max_retries` setting. `credential_env_var` names the canonical key variable and is what a saved bundle declares as a required secret. Set it to `None` for a keyless provider, and the credential becomes optional rather than required.
-
-{% callout title="Inspecting the registry" %}
-`available_providers()` from `skllm.backends` returns the sorted prefixes currently registered, built-ins and runtime registrations together.
-{% /callout %}
+To see which prefixes are registered, call `available_providers()` from `skllm.backends`.

@@ -2,7 +2,7 @@
 title: Zero-shot classification
 ---
 
-A zero-shot classifier assigns each text one of the labels it was fitted with, without seeing a single labeled example. The label set is the whole task description: the model reads the labels, the text, and nothing else. `ZeroShotClassifier` picks exactly one label per text; `MultiLabelZeroShotClassifier` picks every label that applies.
+A zero-shot classifier gives each text one of a fixed set of labels. It needs no labeled examples. The model sees only the list of labels and the text. Use `ZeroShotClassifier` for one label per text and `MultiLabelZeroShotClassifier` for every label that applies.
 
 ```python
 from skllm import ZeroShotClassifier
@@ -15,11 +15,11 @@ clf.fit(None, y)
 labels = clf.predict(X)
 ```
 
-The default model is `openai::gpt-5.6-sol` and its key is read from `OPENAI_API_KEY`. Other providers are covered in [Models and providers](/docs/models-and-providers), and the other ways to supply a key in [Credentials and configuration](/docs/credentials-and-configuration).
+The default model is `openai::gpt-5.6-sol`, and it reads its key from `OPENAI_API_KEY`. See [Models and providers](/docs/models-and-providers) for other models and [Credentials and configuration](/docs/credentials-and-configuration) for other ways to pass a key.
 
 ## Fitting on the label set
 
-`fit` ignores `X`, which is why the example passes `None`: no training text reaches the prompt. Only `y` matters, and it is read as a flat sequence of labels whose sorted unique set becomes `classes_`. Handing over a full column of training labels works, and so does naming each label once:
+The classifier ignores the texts you pass to `fit`, so `None` works. It reads only the labels and keeps their sorted unique set. You can pass a full column of training labels or name each label once:
 
 ```python
 clf = ZeroShotClassifier().fit(None, ["positive", "negative", "neutral"])
@@ -27,13 +27,11 @@ clf.classes_
 # ['negative', 'neutral', 'positive']
 ```
 
-Labels must be strings. `fit` raises `TypeError` on anything else instead of letting an integer round-trip through a prompt and back, so cast them first or keep a `LabelEncoder` outside the estimator.
-
-Answers are constrained to `classes_` by the provider's structured-output mode, so no answer outside the fitted set becomes a prediction. A label outside the set is reported as a sample failure rather than passed through. The only value `predict` can return that is not in `classes_` is a `default_label` you chose yourself.
+Labels must be strings, or `fit` raises `TypeError`. The model can only answer with a fitted label. An answer outside the set counts as a failed sample.
 
 ## Label wording
 
-Zero-shot accuracy depends on how the labels are written, because the label list carries the entire definition of the task. Labels have to read as natural language and be self-explanatory on their own. Internal codes and enum-shaped names carry little for the model to work with; the same categories spelled out carry considerably more.
+The labels are the whole task description, so their wording affects accuracy. Write them as plain language that explains itself. A code such as `SEM_POS` tells the model little. A full phrase tells it more:
 
 ```python
 opaque = ["SEM_POS", "SEM_NEG", "SEM_NEU"]
@@ -45,11 +43,11 @@ descriptive = [
 ]
 ```
 
-Since `predict` returns the fitted labels verbatim, descriptive labels do not have to leak into the rest of a program. Map them back to your own codes with a dictionary after prediction.
+Predictions use the labels as written. Map them back to short codes with a dictionary if you need to.
 
 ## Failed samples
 
-Under the default `on_error="fill"` policy, a sample whose request failed is filled with `default_label`, a `UserWarning` names how many samples were filled, and the reasons land in `errors_`. `default_label` is `None` unless you set it, so a failed prediction stays visibly distinct from a real one.
+By default, a failed sample gets `default_label`, and a warning tells you how many samples failed. This default is `None`, which keeps failures apart from real predictions. The reasons for each failure are in `errors_`:
 
 ```python
 clf = ZeroShotClassifier(default_label="neutral").fit(None, y)
@@ -58,17 +56,17 @@ clf.errors_
 # (SampleError(index=3, error='BackendError: ...'),)
 ```
 
-The same sample's row in `predict_proba` is all zeros. `on_error="raise"` aborts the batch instead of filling. [Batch execution and error handling](/docs/batch-execution-and-error-handling) covers both policies, the warning, and the `usage_` report.
+Set `on_error="raise"` to stop the whole batch at the first failure instead. [Batch execution and error handling](/docs/batch-execution-and-error-handling) has the details.
 
 {% callout title="Changed in v2" %}
-v1 defaulted to `default_label="Random"`, which drew a label from the class frequencies and produced a filled sample indistinguishable from a prediction. v2 fills with `None` unless you name a label, and always records the failure.
+In v1, `default_label` was `"Random"`, which picked a label at random. A failed sample then looked like a real prediction. In v2 the fill is `None` unless you set a label, and every failure is recorded.
 {% /callout %}
 
-## Vote fractions and n_predictors
+## Probabilities and repeated votes
 
-`predict_proba` returns an array of shape `(n_samples, len(classes_))` whose columns are aligned with `classes_`. Each row holds the fraction of votes every class received. With the default of one call per sample there is exactly one vote, so a row is one-hot, and a fully failed sample is a row of zeros.
+`predict_proba` returns one row per text and one column per label, in the order of `classes_`. Each value is the share of votes that label received. By default the model answers each text once, so every row holds a single 1. A failed sample gets a row of zeros.
 
-`n_predictors=k` answers each sample k times and aggregates the answers. The k calls are sampled rather than deterministic: scikit-llm drops its own temperature default so that the votes can differ. `predict` then returns the label with the most votes, and `predict_proba` reports the counts as fractions.
+Set `n_predictors` to ask the model several times per text. These calls use sampling, so the answers can differ. The label with the most votes wins, and a tie goes to the label that comes first in `classes_`. A sample fails only if every call for it fails.
 
 ```python
 clf = ZeroShotClassifier(n_predictors=5).fit(None, y)
@@ -76,17 +74,17 @@ labels = clf.predict(X)
 proba = clf.predict_proba(X)
 ```
 
-Ties go to the earliest class in `classes_`, which keeps a repeated run reproducible. A sample fails only when all k of its attempts fail; whatever votes arrived decide the rest. The cost is k times the requests, and `max_concurrency` still bounds how many of them are in flight at once.
+Five votes cost five times as many requests. If you also set `temperature` to 0 in `model_params`, `fit` raises `ValueError`, because every vote would be the same.
 
-Setting an explicit `temperature` of 0 in `model_params` alongside `n_predictors` greater than 1 raises `ValueError` at `fit`: every vote would be identical at k times the price.
+With a System One model such as `typesafe::jev-latest`, the probabilities come from the model itself and are calibrated. One call per text is enough, so `n_predictors` raises `ValueError` with these models. They also do not accept a custom prompt.
 
-{% callout title="predict and predict_proba each issue their own requests" %}
-Neither method caches for the other. Calling both on the same batch runs the batch twice and pays for it twice.
+{% callout title="Each method sends its own requests" %}
+`predict` and `predict_proba` do not share results. If you call both on the same texts, you pay for the batch twice.
 {% /callout %}
 
 ## Multiple labels per text
 
-`MultiLabelZeroShotClassifier` assigns every applicable label instead of exactly one. Its `y` is a sequence of label collections, and `classes_` is the sorted union across all rows:
+`MultiLabelZeroShotClassifier` gives each text every label that applies. Its `y` holds a collection of labels per row, and the label set is the union of all rows:
 
 ```python
 from skllm import MultiLabelZeroShotClassifier
@@ -100,17 +98,15 @@ labels = clf.predict(X)
 # [['Quality', 'Packaging'], ['Delivery'], ...]
 ```
 
-`X` is ignored here too. A single row holding the whole candidate set, `fit(None, [candidate_labels])`, fits the same classifier as the ten labeled rows above.
+You can also fit on one row that lists every label: `fit(None, [candidate_labels])`. The result has one list of labels per text, and the lists can differ in length. `max_labels` limits how many labels one text can get. Without it, a text can get every label.
 
-`predict` returns a plain Python list of lists, one list per text, ragged and never padded to a fixed width. A sample that failed is an empty list. There is no `default_label` on the multi-label classifiers, so an empty prediction and a failed one look alike in the output and differ only in `errors_`.
+A failed sample gets an empty list. This classifier has no `default_label`, so check `errors_` to tell a failure from a text that got no labels.
 
-`max_labels` caps how many labels one text may receive. The cap is stated in the prompt, and it becomes a `maxItems` JSON-Schema constraint on providers whose structured mode accepts one. Where the provider does not, truncation on the way back is the backstop, so the cap holds either way. Left at `None`, a text may receive up to every fitted class.
+With `n_predictors`, a label is kept only if more than half of the votes include it. In `predict_proba`, each label gets its own share of the votes, so a row does not have to sum to one.
 
-With `n_predictors` set, a label survives only if more than half the votes included it, and the survivors are ordered by descending vote count before the cap applies. `predict_proba` reports each class's share of the votes independently, so a row does not need to sum to one.
+## Scoring multi-label results
 
-## Metrics on ragged output
-
-Most multi-label metrics want an indicator matrix rather than lists of labels. `sklearn.preprocessing.MultiLabelBinarizer` converts both sides, and passing `classes=clf.classes_` gives it the same column order `predict_proba` uses:
+Most multi-label metrics need a 0/1 matrix instead of label lists. `MultiLabelBinarizer` converts both the true labels and the predictions. Pass `classes=clf.classes_` to keep the same column order as `predict_proba`:
 
 ```python
 from sklearn.metrics import f1_score
@@ -123,8 +119,8 @@ y_pred = binarizer.transform(labels)
 f1_score(y_true, y_pred, average="micro")
 ```
 
-A failed sample's empty list becomes a row of zeros, which scores as a prediction that named nothing. Where that would distort a metric, drop the indices listed in `errors_` before scoring.
+A failed sample becomes a row of zeros and scores as a prediction with no labels. To keep failures out of the score, drop the indices listed in `errors_` first.
 
 ## Custom prompts
 
-`prompt_template` replaces the default template. `ZeroShotClassifier` renders `{labels}` and `{text}`; `MultiLabelZeroShotClassifier` renders `{labels}`, `{text}` and `{max_labels}`. A template must use exactly the placeholders its class declares, and the check runs at `fit`. [Customizing prompts](/docs/customizing-prompts) has the details.
+Pass `prompt_template` to replace the default prompt. For `ZeroShotClassifier` the template must use `{labels}` and `{text}`. For `MultiLabelZeroShotClassifier` it must also use `{max_labels}`. See [Customizing prompts](/docs/customizing-prompts).

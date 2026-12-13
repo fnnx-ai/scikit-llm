@@ -2,11 +2,11 @@
 title: Batch execution and error handling
 ---
 
-A call to `predict` or `transform` becomes a batch of independent requests, usually one per sample. A few estimators issue requests from `fit` as well: `ClusterLabeler` names each cluster there, and `DynamicFewShotClassifier` embeds its training texts. Every estimator runs such a batch the same way, reports what it cost the same way, and decides what a failed sample becomes the same way.
+A `predict` or `transform` call sends a batch of requests, usually one per sample. Some estimators also send requests during `fit`: `ClusterLabeler` names its clusters there, and `DynamicFewShotClassifier` embeds its training texts. All estimators run batches, report failures and count usage in the same way.
 
 ## Concurrency
 
-Requests within one batch are issued concurrently. `max_concurrency` caps how many are in flight at once and defaults to 8. The pool is created for the call and torn down when it returns, so nothing is shared between calls, and results always come back in input order regardless of which request finished first.
+Requests in a batch run in parallel. `max_concurrency` sets how many can run at once. The default is 8. Results always come back in input order.
 
 ```python
 from skllm import ZeroShotClassifier
@@ -19,15 +19,13 @@ clf.fit(None, y)
 labels = clf.predict(X)
 ```
 
-`verbose=1`, the default, shows a progress bar for batches of two or more units of work. `verbose=0` is silent. An empty batch issues no requests at all.
+By default (`verbose=1`), a progress bar shows for batches of two or more requests. Set `verbose=0` to hide it.
 
-What counts as one unit of concurrency depends on the estimator. For most of them it is one sample. `Vectorizer` sends `batch_size` texts per embedding request, so the cap bounds requests rather than texts. Classifiers with `n_predictors` set ask each sample several times, and all of those attempts share the one pool, so the cap still holds. `ConsensusClassifier` runs each member's whole batch as a unit, and every member applies its own `max_concurrency` within that.
-
-Worker threads run in a copy of the calling context, which is what lets an active `config_context` block reach every request the batch issues. See [Credentials and configuration](/docs/credentials-and-configuration).
+The limit counts requests, not always samples. `Vectorizer` sends `batch_size` texts in one request. With `n_predictors`, a classifier asks each sample several times, and the limit covers all of those requests together. `ConsensusClassifier` runs its member classifiers in parallel, and each member uses its own limit.
 
 ## Timeouts and retries
 
-Neither is an estimator parameter. Both are connection settings, scoped with `config_context`, because they describe the transport rather than the task.
+Set these with `config_context`, not on the estimator.
 
 ```python
 import skllm
@@ -36,39 +34,38 @@ with skllm.config_context(timeout=30.0, max_retries=5):
     labels = clf.predict(X)
 ```
 
-`timeout` applies to a single request and defaults to 60 seconds. `max_retries` counts the retries after the first attempt and defaults to 3, so the default budget is four attempts. Only failures the provider's backend declares transient are retried — timeouts, connection errors, rate limits and server errors. Anything else propagates on the first attempt. Backoff starts at half a second and doubles up to a ceiling of 30 seconds, except where the provider sent a `Retry-After` header, which is honored instead. scikit-llm owns this policy and turns the provider SDK's own retries off, so `max_retries=0` means exactly one attempt per request.
+`timeout` applies to each request and defaults to 60 seconds. `max_retries` defaults to 3, so a request gets up to four attempts. With `max_retries=0` it gets exactly one.
 
-Retries are invisible to the batch: a sample fails only once its attempts are exhausted.
+Only temporary errors are retried: timeouts, connection errors, rate limits and server errors. Other errors fail on the first attempt. The wait between attempts starts at half a second and doubles each time, up to 30 seconds. If the provider sends a `Retry-After` header, Scikit-LLM waits that long instead, also up to 30 seconds.
+
+A sample fails only after all its attempts fail.
 
 ## Error policy
 
-`on_error` decides what a batch does with a sample it could not answer. Under the default `"fill"`, the sample takes its task's fill value, the batch finishes, and the failure is reported. Under `"raise"`, the first failed sample aborts the whole batch and the underlying exception propagates, so there is no partial result to inspect.
+`on_error` decides what happens to a sample that fails. With the default `"fill"`, the sample gets a fill value, the batch finishes, and the failure is reported. With `"raise"`, the first failure stops the batch and its exception is raised. You get no partial result.
 
 ```python
 clf = ZeroShotClassifier(on_error="raise")
 ```
 
-A failure is not only a transport error. An answer scikit-llm cannot use is also a sample failure: a label outside `classes_`, a score that is not a finite number, an extracted record that does not validate against the schema, an NER rewrite that changed more than whitespace. These surface as `BackendError`.
+A sample also fails when the answer cannot be used. Examples are a label that is not in `classes_`, a score that is not a number, a record that does not match the schema, or an NER result that changed more than whitespace in the text. These failures raise `BackendError`.
 
-Fill values are chosen per task so that a filled sample is distinguishable from a real answer wherever that is possible.
+A failed sample gets these fill values:
 
-| Estimators | A failed sample becomes |
-| --- | --- |
-| `ZeroShotClassifier`, `FewShotClassifier`, `DynamicFewShotClassifier`, `ConsensusClassifier` | `default_label`, which is `None` unless you name a label |
-| `MultiLabelZeroShotClassifier`, `MultiLabelFewShotClassifier` | `[]`, an empty label list |
-| `Summarizer`, `Translator` | `""`, the empty string |
-| `StructuredExtractor` | `None` in place of the record |
-| `RubricScorer` | `NaN` |
-| `NER` | that sample's own input text, untagged |
-| `Vectorizer`, `ClusterLabeler` | nothing — they raise instead |
+- Single-label classifiers, including `ConsensusClassifier`: `default_label`, which is `None` unless you set it.
+- Multi-label classifiers: an empty list.
+- `Summarizer` and `Translator`: an empty string.
+- `StructuredExtractor`: `None`.
+- `RubricScorer`: `NaN`.
+- `NER`: the input text without tags.
 
-`predict_proba` gives a failed sample an all-zero row, which no successful prediction produces.
+In `predict_proba`, a failed sample gets a row of zeros.
 
-Two kinds of failure ignore `on_error` entirely. A `MissingCredentialError` aborts the batch immediately, because a configuration error hits every sample identically and filling it would report one missing key as a separate prediction failure per sample. Embeddings and cluster naming abort as well: a zero vector or an unnamed cluster is not something a downstream step could tell from a real answer, so `Vectorizer` and `ClusterLabeler` raise even under `on_error="fill"`.
+Two cases always stop the batch, even with `"fill"`. A `MissingCredentialError` stops it because every sample would fail the same way. `Vectorizer` and `ClusterLabeler` also always raise, because an empty vector or an empty cluster name would look like a real result to the next step.
 
-## The two reports
+## Failure and usage reports
 
-Every operation replaces both reports, so `errors_` and `usage_.last` always describe the call that just ran.
+After each call, the estimator updates two reports: `errors_` and `usage_`. They always describe the most recent call.
 
 ```python
 labels = clf.predict(X)
@@ -80,11 +77,9 @@ clf.errors_
 #  not one of the fitted classes ['negative', 'neutral', 'positive']."),)
 ```
 
-One warning is emitted per batch, not per sample, and it is attributed to the line that called `predict` rather than to a file inside the library, so a warning filter keyed to your own module still matches it.
+A batch with failures gives one warning, which points to your line of code. `errors_` holds one entry per failed sample, with its position in the batch and the reason as text. When a batch stops with an exception, `errors_` is empty.
 
-`errors_` is a tuple of `SampleError`, each holding the `index` of the sample in the batch and the reason as a string. The reason is text rather than the exception object because reports travel with the estimator through pickling and provider exceptions are not reliably picklable. An aborted batch leaves `errors_` empty: there is no per-sample report to give when the exception itself is the report.
-
-`usage_` is a `UsageReport` with two `UsageRecord` fields. `last` covers the most recent operation, `total` accumulates over every operation since the estimator was constructed.
+`usage_.last` covers the most recent call. `usage_.total` adds up all calls since the estimator was created.
 
 ```python
 clf.usage_.last
@@ -92,13 +87,13 @@ clf.usage_.last
 clf.usage_.total
 ```
 
-A record holds `requests`, `input_tokens`, `output_tokens`, `failures` and `cost`. Only responses that arrived are counted, so a batch of 30 with one failure reports 29 requests and one failure. Records are collected per operation through the same context mechanism the config layers use, which means two threads calling `predict` on one shared estimator do not contaminate each other's `last`.
+Only responses that arrived are counted. In this example, 30 samples with one failure give 29 requests and one failure. A batch that stops with an exception still records the requests it completed. Threads that share one estimator do not mix up each other's `last` record.
 
-A batch that aborts still records what it spent before aborting, then re-raises — the requests were paid for whether or not the batch finished. `ClusterLabeler.transform` is the opposite case: the names were decided at `fit`, so it issues no request and reports an empty record without touching `total`. `ConsensusClassifier` issues no request of its own either, and reports the sum of its members' last operations.
+`ClusterLabeler.transform` sends no requests, because cluster names are chosen during `fit`. Its `last` record is empty. `ConsensusClassifier` sends no requests itself and reports the sum of its members' usage.
 
 ## Cost estimates
 
-`cost` is `None` until prices are configured. Supply them per million tokens, keyed either by the full `provider::model` string or by the bare model id.
+`cost` stays `None` until you set prices. Give prices per million tokens, keyed by the full `provider::model_id` or by the model id alone.
 
 ```python
 with skllm.config_context(pricing={"gpt-5.6-sol": {"input": 1.25, "output": 10.0}}):
@@ -107,14 +102,17 @@ with skllm.config_context(pricing={"gpt-5.6-sol": {"input": 1.25, "output": 10.0
 clf.usage_.last.cost
 ```
 
-The estimate is exactly what the arithmetic suggests: reported input tokens times the input price plus reported output tokens times the output price, divided by a million. It knows nothing about cached-input discounts, batch pricing or free tiers. A provider that reports no token counts is priced as zero rather than left unpriced, so a cost of `0.0` under a configured price means the responses carried no usage numbers. `cost` stays `None` only where no price was configured for the model.
+The cost is input tokens times the input price, plus output tokens times the output price, divided by one million. It does not include cached-input discounts, batch pricing or free tiers. A cost of `0.0` with a price set means the provider reported no token counts.
 
-{% callout title="No built-in price table" %}
-scikit-llm carries no prices of its own; published ones change, and a stale table would quietly produce wrong numbers. The `pricing` mapping is read from the innermost active `config_context`, so one block around a whole pipeline prices everything it runs.
-{% /callout %}
+Scikit-LLM has no built-in price list, because published prices change.
 
 ## Tracing
 
-Each provider request is wrapped in one OpenTelemetry span, from the tracer named `scikit-llm`. The span is named after the operation and the model, and carries the `gen_ai` semantic attributes: `gen_ai.operation.name` (`chat` for both plain and structured calls, `embeddings` for embedding calls), `gen_ai.provider.name` and `gen_ai.request.model` when it opens, then `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` and, where a price was configured, `gen_ai.usage.cost` before it closes.
+Each request creates one OpenTelemetry span from the tracer named `scikit-llm`. A span has these attributes:
 
-This is inert by default. scikit-llm takes no opentelemetry dependency and never installs or mutates a tracer provider. If the package is not installed, or if the global provider is still the no-op or proxy one that means nobody configured tracing, no span is started at all. Spans appear once your application configures a real provider, and go wherever that provider sends them.
+- `gen_ai.operation.name`: `chat` for text requests, `embeddings` for embeddings, `evaluate` for TypeSafe models
+- `gen_ai.provider.name` and `gen_ai.request.model`
+- `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`
+- `gen_ai.usage.cost`, when a price is set
+
+Scikit-LLM does not depend on OpenTelemetry and does not set up tracing. Spans appear only when your application has OpenTelemetry installed and a tracer provider configured.

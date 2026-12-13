@@ -2,7 +2,7 @@
 title: Summarization
 ---
 
-`Summarizer` rewrites each input text as a short summary. It sends one chat request per text and returns the answers in input order.
+`Summarizer` writes a short summary of each text. It sends one request per text and returns the summaries in input order.
 
 ```python
 from skllm import Summarizer
@@ -14,42 +14,38 @@ summarizer = Summarizer(max_words=20)
 summaries = summarizer.transform(X)
 ```
 
-`Summarizer` is a transformer: it exposes `transform` and `fit_transform`, and has no `predict`. It is also stateless: `fit` validates the constructor parameters, issues no request and returns `self`. `transform` therefore works on a freshly constructed instance.
+The summarizer is a transformer, so it has `transform` and `fit_transform` but no `predict`. It learns nothing from data. You can call `transform` without calling `fit` first. Calling `fit` only checks the parameters and sends no request.
 
 {% callout title="Changed in v2" %}
-v1's `GPTSummarizer` aliased `predict` to `transform`. v2 has no such alias. See [Migrating from v1](/docs/migrating-from-v1).
+In v1, `GPTSummarizer` also accepted `predict`. In v2, use `transform`. See [Migrating from v1](/docs/migrating-from-v1).
 {% /callout %}
 
-## The word budget
+## Length and focus
 
-`max_words` defaults to `15` and reaches the model as an instruction: *Summarize the text sample in at most `{max_words}` words.* Nothing truncates the answer afterwards, so this is a bound the model is asked to respect rather than one the estimator enforces. Summaries can come back longer, and a downstream step that depends on the limit has to check it. A hard cap on generated tokens, where the provider offers one, is a separate matter handled through [`model_params`](/docs/models-and-providers).
+`max_words` defaults to 15. The prompt asks the model to stay within that many words, but nothing cuts the answer afterwards. Some summaries can be longer, so check the length if a later step depends on it. To limit generated tokens on the provider side, use `model_params`. See [Models and providers](/docs/models-and-providers).
 
-## Steering the summary
-
-`focus` names the concept the summary should concentrate on.
+`focus` names a topic for the summary to concentrate on:
 
 ```python
 Summarizer(max_words=20, focus="pricing").transform(X)
 ```
 
-The prompt then asks the model to concentrate on what the text says about that concept. Where the text says nothing about it, the prompt asks for a summary of the text in general, without noting the omission. Samples that do not cover the focus therefore come back as ordinary summaries, with nothing in the output marking them as such.
+If a text says nothing about the topic, the model writes a general summary. The output does not show which summaries are general.
 
 ## Output and failed samples
 
-`transform` returns a numpy array of `dtype=object` and shape `(n_samples,)`. Each entry is the model's answer with surrounding whitespace stripped. An empty input returns shape `(0,)` and issues no request.
+`transform` returns a one-dimensional numpy array of strings. Whitespace around each answer is removed. An empty input returns an empty array and sends no request.
 
-Under the default `on_error="fill"` policy, a sample whose request failed fills with the empty string `""`, the batch warns once, and the reasons land in `errors_`. `on_error="raise"` aborts the batch with the provider's own error instead. An empty string is also what an empty answer produces, so `errors_` rather than the output is what distinguishes a filled sample from a summarized one.
+By default, a sample whose request fails becomes an empty string `""`. The batch shows one warning, and the reasons are kept in `errors_`. An empty answer from the model is also `""`, so use `errors_` to tell the two apart. With `on_error="raise"`, the first failure stops the batch. See [Batch execution and error handling](/docs/batch-execution-and-error-handling).
 
 ```python
 summaries = summarizer.transform(X)
 summarizer.errors_   # (SampleError(index=3, error='...'),)
 ```
 
-See [Batch execution and error handling](/docs/batch-execution-and-error-handling) for the policies, the warning and the usage counters.
+## Summarizing in a pipeline
 
-## Summaries as a preprocessing step
-
-Because the summarizer takes texts and returns texts, it chains with any other transformer over texts.
+The summarizer takes texts and returns texts, so it can come before another text transformer. This pipeline summarizes each text and then translates the summary:
 
 ```python
 from sklearn.pipeline import Pipeline
@@ -65,8 +61,8 @@ pipeline = Pipeline(
 german_summaries = pipeline.fit_transform(X)
 ```
 
-Every step issues its own requests, so a two-step pipeline over `n` texts costs `2n` of them.
+Each step sends its own requests. For `n` texts, this pipeline sends `2n` requests.
 
 ## Custom prompts
 
-The default template is `skllm.prompts.SUMMARY`, and an override must use exactly the placeholders `{text}`, `{max_words}` and `{focus}`. `{focus}` receives a rendered instruction rather than the raw parameter: the full clause when a focus is set, and an empty string when it is not. See [Customizing prompts](/docs/customizing-prompts).
+A custom prompt template must use exactly the `{text}`, `{max_words}` and `{focus}` placeholders. The default is `skllm.prompts.SUMMARY`. `{focus}` is filled with a full instruction sentence when a focus is set, and with an empty string when it is not. See [Customizing prompts](/docs/customizing-prompts).

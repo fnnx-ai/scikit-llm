@@ -60,9 +60,8 @@ export function Hero() {
                 {site.tagline}
               </p>
               <p className="mt-3 text-2xl tracking-tight text-zinc-400">
-                Zero-shot, few-shot and tunable text models behind the
-                scikit-learn estimator API, ready to drop into the pipelines you
-                already have.
+                Classify, extract, tag, score and embed text with the same fit
+                and predict calls you already use in scikit-learn pipelines.
               </p>
               <div className="mt-8 flex gap-4 md:justify-center lg:justify-start">
                 <Button href="#content">Get started</Button>

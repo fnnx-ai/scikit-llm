@@ -4,12 +4,15 @@
 
 # Scikit-LLM: Scikit-Learn Meets Large Language Models
 
-Language models as scikit-learn estimators: classification, extraction, scoring,
-tagging and embeddings behind `fit`/`predict`/`transform`, across OpenAI,
-Anthropic, Google, Ollama and anything LiteLLM reaches.
+Scikit-LLM lets you use large language models as scikit-learn estimators. You can
+classify, extract, tag, summarize, translate, score and embed text with `fit`,
+`predict` and `transform`. It works with OpenAI, Anthropic, Google, Ollama,
+TypeSafe and every provider that LiteLLM supports.
 
-> **v2 is a rewrite, and no v1 estimator survives it under its old name.** Coming
-> from v1? Read **[MIGRATION.md](MIGRATION.md)**, or pin `scikit-llm<2`.
+> **Version 2 is a full rewrite.** Code written for version 1 does not run
+> unchanged. To update your code, read the
+> **[migration guide](https://skllm.fnnx.ai/docs/migrating-from-v1)**. To keep
+> using version 1, pin `scikit-llm<2`.
 
 ## Installation 💾
 
@@ -17,9 +20,10 @@ Anthropic, Google, Ollama and anything LiteLLM reaches.
 pip install scikit-llm
 ```
 
-The core install covers OpenAI, Ollama and any OpenAI-compatible endpoint. Other
-providers ship as extras: `scikit-llm[anthropic]`, `scikit-llm[google]`,
-`scikit-llm[litellm]`, or `scikit-llm[all]`. Python ≥ 3.10.
+The base package works with OpenAI, Ollama and other OpenAI-compatible servers.
+For other providers, install an extra: `scikit-llm[anthropic]`,
+`scikit-llm[google]`, `scikit-llm[litellm]` or `scikit-llm[typesafe]`.
+`scikit-llm[all]` installs all of them. Python 3.10 or newer is required.
 
 ## Quick start & Documentation 📚
 
@@ -27,18 +31,17 @@ providers ship as extras: `scikit-llm[anthropic]`, `scikit-llm[google]`,
 from skllm import ZeroShotClassifier
 from skllm.datasets import get_classification_dataset
 
-X, y = get_classification_dataset()  # 30 movie reviews; positive, negative, neutral
+X, y = get_classification_dataset()  # 30 movie reviews: positive, negative, neutral
 
-clf = ZeroShotClassifier()  # openai::gpt-5.6-sol, key read from OPENAI_API_KEY
-clf.fit(None, y)            # zero-shot needs the label set, not the texts
+clf = ZeroShotClassifier()  # uses openai::gpt-5.6-sol and reads OPENAI_API_KEY
+clf.fit(None, y)            # a zero-shot classifier only needs the labels
 labels = clf.predict(X)
 ```
 
-Every estimator is importable from the top-level package and takes a
-`provider::model_id` string, so `model="anthropic::claude-sonnet-5"` switches
-providers. Credentials, the full task catalog, error handling, and saving and
-serving `.fnnx` bundles are covered in the
-**[documentation](https://skllm.fnnx.ai)**.
+To use another provider, pass a model name such as
+`model="anthropic::claude-sonnet-5"`. The
+**[documentation](https://skllm.fnnx.ai)** explains all tasks, credentials, error
+handling, and how to save and serve models.
 
 ## Support us 🤝
 

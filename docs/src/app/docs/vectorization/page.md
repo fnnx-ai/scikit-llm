@@ -2,7 +2,7 @@
 title: Vectorization
 ---
 
-`Vectorizer` turns texts into embedding vectors through a provider's embedding model. The result is an ordinary numeric feature matrix that any scikit-learn estimator can consume: a classifier, a clusterer, a nearest-neighbor index. [Dynamic few-shot classification](/docs/dynamic-few-shot-classification) and [Cluster labeling](/docs/cluster-labeling) build on it internally.
+`Vectorizer` turns texts into embedding vectors with a provider's embedding model. The result is a numeric matrix that any scikit-learn estimator can use, for example a classifier, a clustering model or a nearest-neighbor index.
 
 ```python
 from skllm import Vectorizer
@@ -11,38 +11,36 @@ from skllm.datasets import get_classification_dataset
 X, y = get_classification_dataset()
 
 vectors = Vectorizer().fit_transform(X)
-vectors.shape   # (30, d) — one row per text, d fixed by the embedding model
+vectors.shape   # (30, d): one row per text, d set by the embedding model
 ```
 
-The default model is `openai::text-embedding-3-small`, the one estimator whose default is an embedding model rather than the default chat model. Any provider that serves embeddings can be named instead, for example `Vectorizer(model="google::gemini-embedding-001")`. Anthropic serves none, and a `Vectorizer` pointed at it raises a `BackendError` saying so at the first request. See [Models and providers](/docs/models-and-providers).
+The default model is `openai::text-embedding-3-small`. You can use any provider that offers embeddings, for example `Vectorizer(model="google::gemini-embedding-001")`. Anthropic has no embedding models, so the first request raises `BackendError`. See [Models and providers](/docs/models-and-providers).
 
-`Vectorizer` is stateless: `fit` validates the constructor parameters, issues no request and returns `self`, so `transform` works on a freshly constructed instance and `fit_transform` is `fit` followed by `transform`.
+The vectorizer learns nothing from data. You can call `transform` without calling `fit` first. Calling `fit` only checks the parameters and sends no request.
 
-## Requests and batching
+## Batches and options
 
-`batch_size` (default `32`) is how many texts travel in one embedding request. A call over `n` texts becomes `ceil(n / batch_size)` requests, and `max_concurrency` bounds how many of those requests are in flight — batches, not individual texts. Rows come back in input order regardless of the order the batches complete in.
+Texts are sent in batches. `batch_size` sets how many texts go in one request and defaults to 32. `max_concurrency` limits how many batch requests run at the same time. Rows always come back in input order.
 
-Options the embedding endpoint accepts are passed through `model_params` verbatim, such as `Vectorizer(model_params={"dimensions": 256})` for OpenAI's shortened vectors.
+Other options for the embedding endpoint go in `model_params` and are passed on unchanged. For example, `Vectorizer(model_params={"dimensions": 256})` asks OpenAI for shorter vectors.
 
-## Output
+## Output and failures
 
-`transform` returns a `numpy.ndarray` of `dtype=float64` and shape `(n_samples, d)`, where `d` is whatever width the embedding model returns. An empty input returns an array of shape `(0, 0)` and issues no request, since a width cannot be inferred from zero rows.
+`transform` returns a float64 numpy array with one row per text. The width is set by the embedding model. An empty input returns an array of shape `(0, 0)` and sends no request.
 
-## Failures are all or nothing
-
-A failed embedding request aborts the whole `transform`, and it does so even under the default `on_error="fill"` policy.
+A failed request stops the whole call, even with the default `on_error="fill"`. You get the provider's error, and `errors_` stays empty because no row was filled.
 
 ```python
-vectorizer = Vectorizer()   # on_error="fill"
-vectorizer.transform(X)     # raises whatever the provider raised
-vectorizer.errors_          # () — nothing was filled, so nothing was recorded
+vectorizer = Vectorizer()
+vectorizer.transform(X)     # raises the provider's error if a request fails
+vectorizer.errors_          # ()
 ```
 
-Every other estimator has a fill value that reads as "no answer here": an empty string, `None`, `NaN`. An embedding has no such value. The only candidate is a zero vector, and a zero vector is a well-formed row to whatever consumes the matrix — it would be trained on, clustered and compared like any other, contributing a point at the origin that no text belongs to. The failure would surface as a slightly worse downstream model rather than as an error, which is why the exception propagates instead. `usage_` still accounts for the requests that completed before the abort. See [Batch execution and error handling](/docs/batch-execution-and-error-handling).
+Other estimators fill a failed sample with a value that means "no answer", such as `""` or `None`. An embedding has no such value. A zero vector would look like a real row to the next estimator, which would then train on it without any error. `usage_` still counts the requests that finished before the failure. See [Batch execution and error handling](/docs/batch-execution-and-error-handling).
 
 ## Embeddings in a pipeline
 
-Because the output is a plain float matrix, the vectorizer slots in ahead of a classic scikit-learn estimator that never sees the text.
+Put the vectorizer in front of a standard scikit-learn estimator:
 
 ```python
 from sklearn.linear_model import LogisticRegression
@@ -63,10 +61,6 @@ pipeline.fit(X, y)
 pipeline.predict(["The plot dragged, but the soundtrack was worth it."])
 ```
 
-The language model supplies the representation and nothing else: the decision is `LogisticRegression`'s, trained on the labels, and it costs no requests to make.
+The logistic regression makes the predictions and sends no requests. The vectorizer sends requests on every `fit` and every `predict`. A grid search or cross-validation over this pipeline embeds the same texts again for each fit. To avoid that, embed once with `Vectorizer().transform(X)` and tune the next estimator on the matrix.
 
-Fitting embeds the training texts and every `predict` embeds its own input, so both issue requests. A grid search or a cross-validation loop over this pipeline re-embeds the same texts once per fit. Where that matters, embed once with `Vectorizer().transform(X)` and tune the downstream estimator on the resulting matrix.
-
-## Retrieval for dynamic few-shot classification
-
-`DynamicFewShotClassifier` selects its demonstrations by embedding similarity and takes a `Vectorizer` as its `vectorizer` parameter. Which providers supply a default one, and what an explicit one inherits, is covered in [Dynamic few-shot classification](/docs/dynamic-few-shot-classification).
+[Dynamic few-shot classification](/docs/dynamic-few-shot-classification) and [Cluster labeling](/docs/cluster-labeling) also use a vectorizer internally.

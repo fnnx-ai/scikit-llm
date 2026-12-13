@@ -2,7 +2,7 @@
 title: Structured extraction
 ---
 
-`StructuredExtractor` pulls the fields a schema describes out of a text. Each input text produces one record, so a batch of product reviews comes back as a list of dictionaries in input order.
+`StructuredExtractor` reads each text and returns the fields that a schema describes. You get one record per text, as a list of dictionaries in input order.
 
 ```python
 from skllm import StructuredExtractor
@@ -34,11 +34,11 @@ extractor.transform(reviews)
 #   'complaint': None}]
 ```
 
-The extractor keeps no fitted state. `fit` validates its parameters and nothing else, so `transform` can be called on its own, and `fit_transform` is there for use inside an sklearn pipeline.
+The extractor learns nothing from data. You can call `transform` without calling `fit` first. Calling `fit` only checks the parameters.
 
 ## Describing the schema
 
-`schema` is keyword-only, like every constructor parameter except the leading `model`, and it takes either a JSON Schema object or a pydantic model class.
+The schema is either a JSON Schema dictionary or a pydantic model class.
 
 ```python
 from pydantic import BaseModel
@@ -55,9 +55,9 @@ class Review(BaseModel):
 extractor = StructuredExtractor(schema=Review)
 ```
 
-A class is recognized by its `model_json_schema` method rather than by an `isinstance` check, so pydantic is an accepted input form and not a dependency of scikit-llm. `get_params` and `clone` hand the class back as it was passed. It is compiled to its schema dict at the pickling boundary, so a saved estimator carries the dict alone and the environment that serves it needs neither the class nor pydantic. See [Saving and loading](/docs/saving-and-loading).
+scikit-llm does not depend on pydantic. When you save the extractor, the class is converted to its JSON Schema. A loaded extractor therefore needs neither your class nor pydantic. See [Saving and loading](/docs/saving-and-loading).
 
-The schema must describe an object, since one text is extracted into one record. A schema whose top level is anything else raises `ValueError` on the first call. To pull several records out of a single text, nest them under a property:
+The top level of the schema must be an object, because each text gives one record. Any other schema raises `ValueError` on the first call. To get several records from one text, put them in an array under a property:
 
 ```python
 schema = {
@@ -81,30 +81,22 @@ schema = {
 }
 ```
 
-## Provider support for structured output
+## Provider support
 
-The schema travels with the request through whatever constrained-decoding mode the provider offers. [Models and providers](/docs/models-and-providers) covers what that mode is for each of them.
+The schema goes to the provider with each request, through the provider's structured output mode. [Models and providers](/docs/models-and-providers) lists the mode for each provider. Each provider supports a different part of JSON Schema, so a schema that works with one provider can fail with another.
 
-The keywords those modes accept are subsets of JSON Schema, and the subsets differ. OpenAI's strict mode rejects a keyword it does not support outright rather than ignoring it, so a schema that runs against one provider is not guaranteed to run against another.
+OpenAI's strict mode is used only when every object in the schema is closed. A closed object sets `additionalProperties` to `false` and lists every property in `required`. For a field that the text may not mention, keep it required and allow `null`, as `complaint` does above. A pydantic class does not produce a closed schema, so it is sent without strict mode.
 
-Strict mode is requested only for a schema in which every object is closed: `additionalProperties` is `false` and every property is listed in `required`. That is why the review schema above marks `complaint` as nullable instead of leaving it out of `required`. The object stays closed, and the model can still report that the text says nothing about that field. A pydantic model compiles to neither marker, so a model class is sent without the strict flag. The schema itself travels with the request either way.
+The prompt contains only the text. The schema reaches the model through the provider's structured output mode, so a custom prompt template uses the single `{text}` placeholder. See [Customizing prompts](/docs/customizing-prompts).
 
-{% callout title="The schema is not in the prompt" %}
-Every provider puts the schema in front of the model through its own channel, so scikit-llm does not render it into the prompt as well — a second copy would only cost tokens. The prompt carries the text sample alone, and a custom `prompt_template` therefore uses the single `{text}` placeholder. See [Customizing prompts](/docs/customizing-prompts).
-{% /callout %}
+## Failed samples
 
-Whatever the provider did or did not enforce, every answer is validated against the schema locally before it is handed back, using the same validator FNNX applies to a bundle's JSON channels. A result is a record that fits the schema, or a reported failure, never a half-filled dictionary.
+Every answer is checked against the schema before it is returned. A sample fails when its request fails, when the answer is not an object, or when the object does not fit the schema. A wrong field type, a missing required field, or an extra field in a closed object all count.
 
-## Output and failed samples
-
-`transform` returns a plain Python list of `dict[str, Any] | None`, one entry per input text, in input order. A sample that failed is `None`, the fill value for this task.
-
-Three things count as a failure: a request that could not be completed, an answer that is not an object at all, and an object that does not fit the schema. The last covers a field of the wrong type, a missing required field, and an extra field where the schema is closed. Under the default `on_error="fill"` the batch warns once, fills each failed sample with `None` and records the reasons. Under `on_error="raise"` the first failure aborts the batch instead. See [Batch execution and error handling](/docs/batch-execution-and-error-handling).
+By default a failed sample becomes `None`, the batch shows one warning, and the reasons are kept in `errors_`. With `on_error="raise"`, the first failure stops the batch. See [Batch execution and error handling](/docs/batch-execution-and-error-handling).
 
 ```python
 records = extractor.transform(reviews)
-
-[index for index, record in enumerate(records) if record is None]
 extractor.errors_
 # (SampleError(index=1, error="BackendError: The model's answer does not fit the
 #  extraction schema: Missing required property: sentiment in {'product':

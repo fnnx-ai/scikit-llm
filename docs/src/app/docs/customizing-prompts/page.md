@@ -2,13 +2,13 @@
 title: Customizing prompts
 ---
 
-Every estimator that talks to a chat model builds its request from a prompt template. Passing `prompt_template` replaces the one the task ships with. The two estimators without a template are `Vectorizer`, which calls an embedding model rather than a chat model, and `ConsensusClassifier`, which holds no model of its own and prompts nothing — its members carry their own templates.
+Each estimator that calls a chat model builds its request from a prompt template. Pass `prompt_template` to replace the default one. The template is a Python format string. The filled-in result goes to the model as a single user message, with no system message, so the template holds all the instructions the model gets.
 
-A template is an ordinary `str.format` template. The rendered result is sent as a single user message; there is no separate system message, so everything the model is told lives in the template.
+Two estimators take no template: `Vectorizer`, which calls an embedding model, and `ConsensusClassifier`, which only combines the votes of other classifiers. `typesafe::` models also take no template. They answer typed questions, so the estimator raises a `ValueError` if you set one.
 
-## The stock templates
+## Default templates
 
-The defaults are exported from `skllm.prompts`.
+The default templates are in `skllm.prompts`. Print one to use it as a starting point:
 
 ```python
 from skllm.prompts import ZERO_SHOT_SINGLE_LABEL
@@ -16,45 +16,51 @@ from skllm.prompts import ZERO_SHOT_SINGLE_LABEL
 print(ZERO_SHOT_SINGLE_LABEL)
 ```
 
-Each estimator declares which template it uses and which placeholders that template requires.
-
-| Estimator | Default template | Placeholders |
+| Estimator | Default | Placeholders |
 | --- | --- | --- |
-| `ZeroShotClassifier` | `ZERO_SHOT_SINGLE_LABEL` | `{labels}`, `{text}` |
-| `FewShotClassifier` | `FEW_SHOT_SINGLE_LABEL` | `{labels}`, `{text}`, `{examples}` |
-| `DynamicFewShotClassifier` | `FEW_SHOT_SINGLE_LABEL` | `{labels}`, `{text}`, `{examples}` |
-| `MultiLabelZeroShotClassifier` | `ZERO_SHOT_MULTI_LABEL` | `{labels}`, `{text}`, `{max_labels}` |
-| `MultiLabelFewShotClassifier` | `FEW_SHOT_MULTI_LABEL` | `{labels}`, `{text}`, `{max_labels}`, `{examples}` |
-| `StructuredExtractor` | `EXTRACTION` | `{text}` |
-| `NER` | `NER_TAGGING` | `{entities}`, `{text}` |
-| `RubricScorer` | `RUBRIC_SCORING` | `{rubric}`, `{text}`, `{minimum}`, `{maximum}` |
-| `Summarizer` | `SUMMARY` | `{text}`, `{max_words}`, `{focus}` |
-| `Translator` | `TRANSLATION` | `{text}`, `{output_language}` |
-| `ClusterLabeler` | `CLUSTER_NAMING` | `{texts}` |
+| `ZeroShotClassifier` | `ZERO_SHOT_SINGLE_LABEL` | `labels`, `text` |
+| `FewShotClassifier` | `FEW_SHOT_SINGLE_LABEL` | `labels`, `text`, `examples` |
+| `DynamicFewShotClassifier` | `FEW_SHOT_SINGLE_LABEL` | `labels`, `text`, `examples` |
+| `MultiLabelZeroShotClassifier` | `ZERO_SHOT_MULTI_LABEL` | `labels`, `text`, `max_labels` |
+| `MultiLabelFewShotClassifier` | `FEW_SHOT_MULTI_LABEL` | `labels`, `text`, `max_labels`, `examples` |
+| `StructuredExtractor` | `EXTRACTION` | `text` |
+| `NER` | `NER_TAGGING` | `entities`, `text` |
+| `RubricScorer` | `RUBRIC_SCORING` | `rubric`, `text`, `minimum`, `maximum` |
+| `Summarizer` | `SUMMARY` | `text`, `max_words`, `focus` |
+| `Translator` | `TRANSLATION` | `text`, `output_language` |
+| `ClusterLabeler` | `CLUSTER_NAMING` | `texts` |
 
-## What the placeholders hold
+## What each placeholder contains
 
-`{text}` is one sample, verbatim, so its value differs from sample to sample. Two other placeholders also vary within a batch: `{examples}` on `DynamicFewShotClassifier`, which retrieves its demonstrations per sample, and `{texts}` on `ClusterLabeler`, which names one cluster per request. The rest — `{labels}`, `{max_labels}`, `{entities}`, `{rubric}`, `{minimum}` and `{maximum}`, `{max_words}`, `{focus}`, `{output_language}`, and `{examples}` on `FewShotClassifier` and `MultiLabelFewShotClassifier` — hold the same value across the whole batch.
+`{text}` is one input sample, unchanged. Most other placeholders are text that the estimator builds from its settings or training data:
 
-Several placeholders are filled by helper functions, which `skllm.prompts` also exports so you can see exactly what arrives. `{labels}` is `render_labels(classes_)`, one `- label` line per fitted class, which lets a label contain any punctuation without ambiguity. `{examples}` is `render_examples(...)`, a fenced block per demonstration followed by its categories — the whole training set for `FewShotClassifier`, the retrieved neighbors for `DynamicFewShotClassifier`. `{entities}` is `render_entities(entities)`, one line per entity showing the tag that marks it and what it covers. `{texts}` is `render_exemplars(...)`, the sampled cluster members, each fenced. `{focus}` is `render_focus(focus)`, a complete sentence when a focus is set and an empty string otherwise, so a custom summarizer template must place it where a sentence fits rather than mid-clause.
+- `{labels}` lists the fitted classes, one `- label` line each.
+- `{examples}` holds the demonstrations, each in a fenced block followed by its labels. The few-shot classifiers use the whole training set. The dynamic few-shot classifier uses the examples it retrieved for that sample.
+- `{entities}` lists the entity types, one line each, with the tag that marks the entity and its description.
+- `{texts}` holds sample texts from one cluster, each in a fenced block.
+- `{focus}` is a full sentence when a focus is set, and an empty string when it is not. Place it where a sentence fits.
 
-The rest are plain values. `{max_labels}` is the cap, falling back to the number of fitted classes when `max_labels` is `None`. `{max_words}` and `{output_language}` are the constructor arguments as given. `{rubric}` is the rubric string. `{minimum}` and `{maximum}` are floats, which is why the stock scoring template formats them as `{minimum:g}` — written plainly they render as `0.0` and `10.0`.
+To see the exact text, call the matching helper in `skllm.prompts`: `render_labels`, `render_examples`, `render_entities`, `render_exemplars` or `render_focus`.
+
+The rest are plain values. `{max_labels}` is the label limit, or the number of classes when no limit is set. `{max_words}`, `{output_language}` and `{rubric}` are the values you passed. `{minimum}` and `{maximum}` are floats, so the default scoring template writes them as `{minimum:g}` to show `0` instead of `0.0`.
 
 ## Validation
 
-A template must use exactly the estimator's placeholders: every one of them, and nothing else. The check runs inside `fit`, and again before every batch, so a mistake surfaces at once rather than in the middle of a paid run.
+A template must use all of the estimator's placeholders and no others. The estimator checks this in `fit`, and again before each `predict` or `transform`, so a mistake shows up before any request is sent.
 
 ```python
+from skllm import ZeroShotClassifier
+
 ZeroShotClassifier(prompt_template="Classify {text}").fit(None, ["positive", "negative"])
 # ValueError: Invalid prompt_template for ZeroShotClassifier: missing ['labels']
 # placeholders. The template must use exactly ['labels', 'text'].
 ```
 
-An unrecognized placeholder is rejected the same way, since nothing would supply a value for it. Positional fields — `{}` or `{0}` — are rejected too: they have no name to check, and would otherwise fail once per sample as a filled failure. A literal brace is written doubled, `{{` and `}}`, as in any format string. Format specs count as uses, so `{minimum:g}` satisfies the requirement for `{minimum}`.
+Unnamed fields such as `{}` or `{0}` are also rejected. To write a literal brace, double it: `{{` or `}}`. A placeholder with a format spec, such as `{minimum:g}`, counts as a use of that placeholder.
 
-## Replacing a template
+## Writing your own template
 
-The task stays the same; only the instructions around it change. Here the categories are support-ticket types and the model is told which part of the ticket to judge.
+Here the categories are support ticket types, and the template tells the model what to judge:
 
 ```python
 from skllm import ZeroShotClassifier
@@ -65,8 +71,7 @@ tickets = [
 ]
 
 TICKET_PROMPT = """\
-You are triaging tickets for a payments company. Assign the ticket to exactly one
-of these categories:
+Assign the support ticket to exactly one of these categories:
 {labels}
 
 Judge what the customer needs, not how upset they sound. A ticket that reports
@@ -83,16 +88,16 @@ clf.fit(None, ["billing", "bug report", "feature request"])
 labels = clf.predict(tickets)
 ```
 
-`prompt_template` is a constructor parameter like any other, so `get_params`, `set_params` and `clone` carry it, and it is part of what a saved bundle stores. A served bundle answers with the template it was saved with; unlike credentials, it cannot be changed per call. See [Saving and loading](/docs/saving-and-loading).
-
-{% callout type="warning" title="Keep the sample separated from the instructions" %}
-Every stock template wraps `{text}` in a fence or delimiters, so that a sample which itself looks like instructions reads as data. A custom template that drops the separation invites the sample to be followed rather than classified. The example above uses `---` lines for the same reason.
+{% callout type="warning" title="Keep the sample apart from the instructions" %}
+The default templates put `{text}` inside a fence or between delimiters, like the `---` lines above. Without them, a sample that reads like an instruction may be followed instead of processed.
 {% /callout %}
 
-## What a template does not control
+The template is a normal constructor parameter, so `get_params`, `set_params` and `clone` keep it. A saved bundle stores it too, and a served bundle always uses the template it was saved with. See [Saving and loading](/docs/saving-and-loading).
 
-The answer shape is not set by the prompt. Labels, scores and extracted records are constrained through the provider's structured-output mode, from a JSON schema scikit-llm builds — from `classes_` for a classifier, from `schema` for `StructuredExtractor`, and a fixed one-number object for `RubricScorer`. Telling the model in the template to answer differently does not change what is parsed; it only conflicts with the constraint. That is also why `EXTRACTION` never restates the extraction schema: the provider already puts it in front of the model, and a second copy would only cost tokens.
+## What a template cannot change
 
-Some invariants are enforced after the answer arrives, and a template cannot relax them. A classifier rejects a label outside `classes_`, `RubricScorer` clamps a score into its scale, and `NER` realigns every rewrite onto the original text and rejects one that changed more than whitespace. A custom template that asks for something these checks disallow turns every sample into a reported failure — see [Batch execution and error handling](/docs/batch-execution-and-error-handling).
+The template does not set the shape of the answer. Classifiers, the rubric scorer and the structured extractor get their answers through the provider's structured output mode, with a JSON schema that the estimator builds. Asking for a different format in the template does not change what is parsed. It only conflicts with the schema.
 
-Generation parameters live elsewhere as well. Temperature, token limits and reasoning effort belong in `model_params`, described in [Models and providers](/docs/models-and-providers).
+Some checks also run on the answer, whatever the template says. A classifier rejects a label outside its label set. The rubric scorer clips a score to its scale. NER rejects an output whose text differs from the input by more than whitespace. If your template asks for something these checks reject, every sample fails. See [Batch execution and error handling](/docs/batch-execution-and-error-handling).
+
+Temperature, token limits and reasoning effort go in `model_params`, not in the template. See [Models and providers](/docs/models-and-providers).

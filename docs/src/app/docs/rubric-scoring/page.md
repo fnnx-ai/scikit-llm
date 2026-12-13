@@ -2,16 +2,16 @@
 title: Rubric scoring
 ---
 
-`RubricScorer` judges each text against a rubric written in plain language. The rubric is the whole task definition: the model reads it, reads one sample, and answers with the score that sample earns. The estimator is a scikit-learn regressor, so the judgment comes back from `predict` as a float array with one entry per input text.
+`RubricScorer` scores each text against a rubric you write in plain language. The model reads the rubric and one text, then answers with a number. `predict` returns one float per text.
 
 ```python
 from skllm import RubricScorer
 
 replies = [
-    "Sorry about that. I refunded order 41205 in full; the money is back on your "
+    "Sorry about that. I refunded order 41205 in full. The money is back on your "
     "card within three to five business days.",
     "Please consult the FAQ.",
-    "Thanks for flagging this. The parcel was sent to your old address, so I "
+    "Thanks for flagging this. The parcel went to your old address, so I "
     "reshipped it this morning and waived the shipping fee.",
 ]
 
@@ -28,27 +28,41 @@ scorer = RubricScorer(
 scores = scorer.predict(replies)  # array([5., 1., 5.])
 ```
 
-The scorer keeps no fitted state. `fit` only validates parameters, `predict` works without one, and a scorer can be saved and served as it is (see [Saving and loading](/docs/saving-and-loading)). Which model answers, and where its credentials come from, is decided the same way as for every other estimator — see [Models and providers](/docs/models-and-providers) and [Credentials and configuration](/docs/credentials-and-configuration).
+The scorer learns nothing from data. You can call `predict` without `fit`, and you can [save](/docs/saving-and-loading) a scorer right after you create it. You choose the model and supply credentials as for every other estimator. See [Models and providers](/docs/models-and-providers) and [Credentials and configuration](/docs/credentials-and-configuration).
 
-## The rubric
+## Write the rubric
 
-`rubric` is free text, and it is required: a missing or blank one raises `ValueError` before any request is issued. scikit-llm imposes no structure on it. What the prompt adds around it is the scale, plus the instruction to judge by the rubric alone and use the whole range. A rubric that says what each level requires therefore leaves the judge less room to invent a scale of its own.
+The rubric is required. If it is missing or blank, the scorer raises `ValueError` before it sends any request. The library adds no structure to the rubric. The prompt around it gives the scale and tells the model to judge by the rubric alone and to use the whole range. A rubric that says what each level requires, like the one above, gives the model the least room to guess.
 
-A rubric that states one criterion produces a score that can be checked against a human rating of that same criterion. A rubric that bundles several produces a score whose disagreements cannot be attributed to any of them. Two criteria are two scorers and two columns.
+Keep one criterion per rubric. Then you can compare the score with a human rating of the same criterion. If you need to judge two criteria, use two scorers.
 
-The prompt is a template like every other task's, with the placeholders `{rubric}`, `{text}`, `{minimum}` and `{maximum}`. Replacing it is described in [Customizing prompts](/docs/customizing-prompts).
+To change the prompt around the rubric, see [Customizing prompts](/docs/customizing-prompts). The template uses the placeholders `{rubric}`, `{text}`, `{minimum}` and `{maximum}`.
 
-## The scale and clamping
+## Set the scale
 
-`scale` is a `(minimum, maximum)` pair, `(0, 10)` by default. Both ends must be finite numbers and the minimum must lie below the maximum. Anything else raises `TypeError` or `ValueError` at the same point the rubric is checked. Scores are ordinary floats, so a judge answering `7.5` on a `(0, 10)` scale returns `7.5`.
+The scale is a `(minimum, maximum)` pair, and the default is `(0, 10)`. Both ends must be finite numbers, and the minimum must be below the maximum. Any other value raises `TypeError` or `ValueError`.
 
-Both bounds are stated in the prompt, and they also bound the result: a score outside them is clamped into the range rather than rejected, so an answer of 15 on a scale of 0 to 10 comes back as 10. Clamping is what enforces the scale, because a numeric bound is not part of every provider's structured-output mode and cannot be relied on as a schema constraint.
+Scores are floats, so an answer of 7.5 stays 7.5. A score outside the scale is moved to the nearest end. For example, an answer of 15 on a `(0, 10)` scale comes back as 10.
 
-## Samples the judge could not score
+## System One models
 
-The answer is requested through structured output, constrained to the shape `{"score": <number>}`. An answer holding anything else — a string, a null, a boolean, a different field — is a sample failure rather than a score. Under the default `on_error="fill"` that sample scores `NaN`, one warning is emitted per batch stating how many samples were filled, and each failure's index and reason land in `errors_`. Under `on_error="raise"` the first failure aborts the batch with the provider's own error. [Batch execution and error handling](/docs/batch-execution-and-error-handling) covers both policies, `errors_` and `usage_`.
+The scorer also works with System One models from the `typesafe::` provider. These models do not write an answer. They rate the text on fixed levels, one level for each whole number of the scale, and the score is the probability-weighted average of those levels.
 
-`NaN` travels through numpy without complaint, which is what makes it a safe fill value, but scikit-learn's metrics reject it. Mask the failures out before comparing scores with anything:
+For this reason the scale must be two whole numbers with at most 10 levels, such as `(1, 10)` or `(1, 5)`. The default `(0, 10)` has 11 levels, so you must set the scale. A System One model also takes no prompt template. Setting one raises `ValueError`.
+
+```python
+scorer = RubricScorer(
+    "typesafe::jev-latest",
+    rubric="How far the reply resolves the customer's problem.",
+    scale=(1, 5),
+)
+```
+
+## Failed samples
+
+The model must answer with a number. Any other answer counts as a failed sample. With the default `on_error="fill"`, a failed sample scores `NaN`. The scorer warns once per batch with the number of filled samples and records each failure in `errors_`. With `on_error="raise"`, the first failure stops the batch. [Batch execution and error handling](/docs/batch-execution-and-error-handling) covers both modes.
+
+scikit-learn metrics do not accept `NaN`. Remove the failed samples before you compare scores:
 
 ```python
 import numpy as np
@@ -60,9 +74,9 @@ scores[usable].mean()
 
 ## Repeatability
 
-A rubric score is a model's answer, not a measurement, and every scikit-llm estimator carries scikit-learn's `non_deterministic` tag for that reason. Scores are also comparable only within one configuration: rewording the rubric, moving the scale or switching models shifts the whole range, so scores collected under different settings should not be pooled or held against a threshold picked under earlier ones.
+A score is a model's judgment, not a measurement. It also depends on the rubric text, the scale and the model. If you change any of them, the scores move, so do not mix scores from different setups or reuse a threshold you picked under an old one.
 
-The classifiers turn several sampled answers into a distribution through `n_predictors`. `RubricScorer` has no such parameter, since there is no majority to take over a continuous answer. To find out how much a judge moves, score the same batch several times with a sampling temperature and aggregate the runs, at that multiple of the cost:
+With a text model, the library asks for temperature 0 wherever the provider accepts it, so repeated runs mostly agree. To see how much the judge varies, raise the temperature and score the same texts several times. This multiplies the cost by the number of runs.
 
 ```python
 import numpy as np
@@ -71,18 +85,18 @@ scorer.set_params(model_params={"temperature": 0.7})
 runs = np.vstack([scorer.predict(replies) for _ in range(5)])
 
 runs.mean(axis=0)  # the score to use
-runs.std(axis=0)   # how much the judge disagreed with itself
+runs.std(axis=0)   # how much the runs disagree
 ```
 
-The temperature matters here. Left alone, the providers are asked for temperature 0 wherever they accept it, so the repeats mostly reproduce each other and a spread of zero would describe the decoding rather than the rubric. A wide spread on the deliberately sampled runs points at a rubric the model reads as ambiguous, which is a problem to fix in the rubric text rather than to average away.
+A wide spread usually means the model reads the rubric as ambiguous. Fix the rubric text rather than averaging the spread away.
 
-{% callout title="A caveat on the spread" %}
-Even at temperature 0 a provider does not guarantee that the same request returns the same answer twice, so a narrow spread is evidence of agreement and not a promise of it. Neither reading says anything about whether the scores are correct — only about whether the judge is consistent with itself.
+{% callout title="Agreement is not correctness" %}
+Even at temperature 0, providers do not guarantee the same answer twice. A small spread shows that the judge agrees with itself. It does not show that the scores are right.
 {% /callout %}
 
-## Checking the judge against human scores
+## Check the judge against human scores
 
-Being a regressor, `RubricScorer` inherits `score(X, y)` from scikit-learn's `RegressorMixin`, which returns the coefficient of determination of its scores against reference ones. On a sample somebody has already rated by hand, that is a way to find out whether a rubric means to the model what it means to its author before the scorer is turned loose on unrated text.
+The scorer is a scikit-learn regressor, so `score(X, y)` returns the R² of its scores against reference scores. Run it on a few texts that a person already rated. This shows whether the model reads the rubric the way you meant it.
 
 ```python
 human = [5.0, 1.0, 4.0]
@@ -90,4 +104,4 @@ human = [5.0, 1.0, 4.0]
 scorer.score(replies, human)
 ```
 
-`score` calls `predict` internally, so it issues requests and pays for them, and it raises if any sample failed and left a `NaN` behind.
+`score` calls `predict`, so it sends requests and costs money. It raises an error if any sample failed and scored `NaN`.

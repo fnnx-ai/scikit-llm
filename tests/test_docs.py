@@ -1,4 +1,4 @@
-"""Keep README.md and MIGRATION.md honest about the code they document.
+"""Keep README.md and the docs site honest about the code they document.
 
 Documentation rots silently: a renamed parameter or a dropped export leaves the
 examples looking plausible and failing only for a reader. So every name and
@@ -20,7 +20,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
-MIGRATION = ROOT / "MIGRATION.md"
+DOCS_PAGES = sorted((ROOT / "docs" / "src" / "app").rglob("page.md"))
+MIGRATION = ROOT / "docs" / "src" / "app" / "docs" / "migrating-from-v1" / "page.md"
+DOCUMENTS = [README, *DOCS_PAGES]
 
 #: The distributions whose names the docs are checked against: scikit-llm's own
 #: and its serialization format's. Illustrative sklearn/pydantic imports are the
@@ -31,6 +33,7 @@ CHECKED_ROOTS = ("skllm", "fnnx")
 V1_MARKER = "# v1"
 
 _PYTHON_BLOCK = re.compile(r"^```python\n(.*?)^```", re.DOTALL | re.MULTILINE)
+_FENCED_BLOCK = re.compile(r"^```.*?^```", re.DOTALL | re.MULTILINE)
 _BACKTICKED = re.compile(r"`([^`]+)`")
 _DOTTED_PATH = re.compile(r"skllm\.[A-Za-z_][A-Za-z0-9_.]*")
 
@@ -44,10 +47,14 @@ def python_blocks(document: Path) -> list[str]:
 
 
 def documented_paths(text: str) -> list[str]:
-    """The dotted skllm names a passage claims exist, from its inline code."""
+    """The dotted skllm names a passage claims exist, from its inline code.
+
+    Fenced blocks go first: their backticks would otherwise pair with inline
+    ones and turn prose (a ``skllm.fnnx.ai`` link) into a claimed name.
+    """
     return [
         path
-        for span in _BACKTICKED.findall(text)
+        for span in _BACKTICKED.findall(_FENCED_BLOCK.sub("", text))
         for path in _DOTTED_PATH.findall(span)
     ]
 
@@ -116,8 +123,8 @@ def unknown_keywords(target: Any, call: ast.Call) -> list[str]:
 
 def documents() -> list[tuple[str, str]]:
     return [
-        (document.name, block)
-        for document in (README, MIGRATION)
+        (str(document.relative_to(ROOT)), block)
+        for document in DOCUMENTS
         for block in python_blocks(document)
     ]
 
@@ -150,9 +157,21 @@ def test_documented_examples_pass_parameters_that_exist(
         )
 
 
-def test_readme_mentions_only_names_that_exist() -> None:
-    for path in documented_paths(README.read_text()):
+@pytest.mark.parametrize(
+    "document",
+    # The migration guide names v1 symbols on purpose; its own tests check them.
+    [document for document in DOCUMENTS if document != MIGRATION],
+    ids=lambda path: str(path.relative_to(ROOT)),
+)
+def test_docs_mention_only_names_that_exist(document: Path) -> None:
+    for path in documented_paths(document.read_text()):
         resolve(path)
+
+
+def test_inline_code_is_not_paired_across_fenced_blocks() -> None:
+    text = "Run `x`.\n\n```python\nclf = 1\n```\n\nSee [docs](https://skllm.fnnx.ai) and `skllm.load`."
+
+    assert documented_paths(text) == ["skllm.load"]
 
 
 def test_migration_targets_exist() -> None:
