@@ -4,13 +4,44 @@
 
 # Scikit-LLM: Scikit-Learn Meets Large Language Models
 
-Seamlessly integrate powerful language models like ChatGPT into scikit-learn for enhanced text analysis tasks.
+Scikit-LLM lets you use large language models as scikit-learn estimators. You can
+classify, extract, tag, summarize, translate, score and embed text with `fit`,
+`predict` and `transform`. It works with OpenAI, Anthropic, Google, Ollama,
+TypeSafe and every provider that LiteLLM supports.
+
+> **Version 2 is a full rewrite.** Code written for version 1 does not run
+> unchanged. To update your code, read the
+> **[migration guide](https://skllm.fnnx.ai/docs/migrating-from-v1)**. To keep
+> using version 1, pin `scikit-llm<2`.
 
 ## Installation 💾
 
 ```bash
 pip install scikit-llm
 ```
+
+The base package works with OpenAI, Ollama and other OpenAI-compatible servers.
+For other providers, install an extra: `scikit-llm[anthropic]`,
+`scikit-llm[google]`, `scikit-llm[litellm]` or `scikit-llm[typesafe]`.
+`scikit-llm[all]` installs all of them. Python 3.10 or newer is required.
+
+## Quick start & Documentation 📚
+
+```python
+from skllm import ZeroShotClassifier
+from skllm.datasets import get_classification_dataset
+
+X, y = get_classification_dataset()  # 30 movie reviews: positive, negative, neutral
+
+clf = ZeroShotClassifier()  # uses openai::gpt-5.6-sol and reads OPENAI_API_KEY
+clf.fit(None, y)            # a zero-shot classifier only needs the labels
+labels = clf.predict(X)
+```
+
+To use another provider, pass a model name such as
+`model="anthropic::claude-sonnet-5"`. The
+**[documentation](https://skllm.fnnx.ai)** explains all tasks, credentials, error
+handling, and how to save and serve models.
 
 ## Support us 🤝
 
@@ -19,48 +50,6 @@ You can support the project in the following ways:
 - ⭐ Star Scikit-LLM on GitHub (click the star button in the top right corner)
 - 💡 Provide your feedback or propose ideas in the [issues](https://github.com/iryna-kondr/scikit-llm/issues) section or [Discord](https://discord.gg/YDAbwuWK7V)
 - 📰 Post about Scikit-LLM on LinkedIn or other platforms
-- 🔗 Check out our other projects: <a href="https://github.com/beastbyteai/agent_dingo">Dingo</a>, <a href="https://github.com/beastbyteai/agent_dingo">Falcon</a>
-
-<br>
-<a href="https://github.com/OKUA1/agent_dingo">
-  <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://gist.githubusercontent.com/OKUA1/ce2167df8e441ce34a9fbc8578b86543/raw/f740c391ec37eaf2f80d5b46f1fa2a989dd45932/dingo_h_dark.svg" >
-  <source media="(prefers-color-scheme: dark)" srcset="https://gist.githubusercontent.com/OKUA1/ce2167df8e441ce34a9fbc8578b86543/raw/f740c391ec37eaf2f80d5b46f1fa2a989dd45932/ding_h_light.svg">
-  <img alt="Logo" src="https://gist.githubusercontent.com/OKUA1/ce2167df8e441ce34a9fbc8578b86543/raw/f740c391ec37eaf2f80d5b46f1fa2a989dd45932/dingo_h_dark.svg" height = "65">
-</picture>
-</a> <br><br>
-<a href="https://github.com/OKUA1/falcon">
-  <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://gist.githubusercontent.com/OKUA1/ce2167df8e441ce34a9fbc8578b86543/raw/f740c391ec37eaf2f80d5b46f1fa2a989dd45932/falcon_h_dark.svg" >
-  <source media="(prefers-color-scheme: dark)" srcset="https://gist.githubusercontent.com/OKUA1/ce2167df8e441ce34a9fbc8578b86543/raw/f740c391ec37eaf2f80d5b46f1fa2a989dd45932/falcon_h_light.svg">
-  <img alt="Logo" src="https://gist.githubusercontent.com/OKUA1/ce2167df8e441ce34a9fbc8578b86543/raw/f740c391ec37eaf2f80d5b46f1fa2a989dd45932/dingo_h_dark.svg" height = "65">
-</picture>
-</a>
-
-## Quick Start & Documentation 📚
-
-Quick start example of zero-shot text classification using GPT:
-
-```python
-# Import the necessary modules
-from skllm.datasets import get_classification_dataset
-from skllm.config import SKLLMConfig
-from skllm.models.gpt.classification.zero_shot import ZeroShotGPTClassifier
-
-# Configure the credentials
-SKLLMConfig.set_openai_key("<YOUR_KEY>")
-SKLLMConfig.set_openai_org("<YOUR_ORGANIZATION_ID>")
-
-# Load a demo dataset
-X, y = get_classification_dataset() # labels: positive, negative, neutral
-
-# Initialize the model and make the predictions
-clf = ZeroShotGPTClassifier(model="gpt-4")
-clf.fit(X,y)
-clf.predict(X)
-```
-
-For more information please refer to the **[documentation](https://skllm.beastbyte.ai)**.
 
 ## Citation
 
@@ -70,7 +59,7 @@ You can cite Scikit-LLM using the following BibTeX:
 @software{ScikitLLM,
   author = {Iryna Kondrashchenko and Oleh Kostromin},
   year = {2023},
-  publisher = {beastbyte.ai},
+  publisher = {fnnx.ai},
   address = {Linz, Austria},
   title = {Scikit-LLM: Scikit-Learn Meets Large Language Models},
   url = {https://github.com/iryna-kondr/scikit-llm }
