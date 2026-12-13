@@ -1,10 +1,4 @@
-"""Naming the clusters a clustering model produced.
-
-Every name is decided once, at ``fit``: one call per cluster over a sample of
-the texts it holds. ``transform`` is then a lookup from cluster id to name,
-which is what makes the naming all-or-nothing — a cluster left unnamed would
-answer every later ``transform`` with a hole no caller could tell from a name.
-"""
+"""Naming the clusters a clustering model produced."""
 
 from __future__ import annotations
 
@@ -40,13 +34,7 @@ _NOISE_ID = -1
 
 
 class ClusterLabeler(TransformerMixin, BasePromptEstimator):
-    """Name every cluster from a sample of its texts, then map ids to names.
-
-    ``fit(X, y)`` takes the texts and the cluster ids a clusterer assigned them;
-    ``transform(y)`` takes ids alone, since it is the clustering that was named
-    rather than the texts. The noise id ``-1`` maps to ``None`` without ever
-    reaching a model, and an id that was not present at ``fit`` raises.
-    """
+    """Name every cluster from a sample of its texts, then map ids to names."""
 
     #: A cluster nobody could name aborts the fit, whatever ``on_error`` says:
     #: every later transform reads the mapping this leaves behind.
@@ -85,7 +73,6 @@ class ClusterLabeler(TransformerMixin, BasePromptEstimator):
         self.random_state = random_state
 
     def fit(self, X: Any, y: Any) -> Self:
-        """Name every cluster in ``y`` from a sample of the texts it holds."""
         self._check_params()
         exemplars = self._exemplars(as_texts(X), as_cluster_ids(y))
         names = self._run_batch(list(exemplars.values()), self._name, fill=str)
@@ -125,7 +112,6 @@ class ClusterLabeler(TransformerMixin, BasePromptEstimator):
     def _exemplars(
         self, texts: Sequence[str], clusters: Sequence[int]
     ) -> dict[int, tuple[str, ...]]:
-        """Up to ``n_exemplars`` texts per cluster, the noise id left out."""
         if len(texts) != len(clusters):
             raise ValueError(
                 f"X has {len(texts)} samples but y has {len(clusters)} cluster ids: "
@@ -169,13 +155,11 @@ class ClusterLabeler(TransformerMixin, BasePromptEstimator):
 def _sample(
     texts: Sequence[str], count: int, rng: np.random.RandomState
 ) -> tuple[str, ...]:
-    """Up to ``count`` of a cluster's texts, kept in the order they appeared."""
     positions = rng.permutation(len(texts))[:count]
     return tuple(texts[position] for position in sorted(positions))
 
 
 def as_cluster_ids(y: Any) -> list[int]:
-    """Normalize cluster ids (list, numpy array or pandas Series) to a list."""
     if y is None or isinstance(y, (str, int, float)):
         raise TypeError(
             f"y must be a sequence of cluster ids, got {type(y).__name__}; pass the "

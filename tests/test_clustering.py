@@ -34,9 +34,6 @@ def labeler(fake_backend: FakeBackend) -> ClusterLabeler:
     return ClusterLabeler(model=FAKE_MODEL, random_state=0, verbose=0)
 
 
-# --- naming ------------------------------------------------------------------
-
-
 def test_every_cluster_but_the_noise_id_is_named_once(
     fake_backend: FakeBackend, labeler: ClusterLabeler
 ) -> None:
@@ -81,15 +78,11 @@ def test_a_clustering_of_noise_alone_names_nothing(
 def test_cluster_ids_may_arrive_as_an_array(
     fake_backend: FakeBackend, labeler: ClusterLabeler
 ) -> None:
-    """What a clusterer hands back is a numpy array of its own integer type."""
     clusters = np.asarray(CLUSTERS)
 
     names = labeler.fit(np.asarray(TEXTS), clusters).transform(clusters)
 
     assert names.tolist() == ["battery life", "battery life", "slow delivery", None]
-
-
-# --- exemplar sampling -------------------------------------------------------
 
 
 def test_only_n_exemplars_of_a_cluster_are_shown(
@@ -129,7 +122,6 @@ def test_the_random_state_fixes_which_exemplars_are_shown(
 def test_a_different_random_state_samples_different_exemplars(
     fake_backend: FakeBackend, labeler: ClusterLabeler
 ) -> None:
-    """Repeatability alone would also hold for a sampler that ignored the seed."""
     texts = [f"sample number {index}" for index in range(6)]
     clusters = [0, 0, 0, 1, 1, 1]
     labeler.set_params(n_exemplars=2, max_concurrency=1)
@@ -140,9 +132,6 @@ def test_a_different_random_state_samples_different_exemplars(
         return list(fake_backend.prompts)
 
     assert shown(0) != shown(1)
-
-
-# --- transform ---------------------------------------------------------------
 
 
 def test_an_id_unseen_at_fit_raises(
@@ -167,7 +156,6 @@ def test_fit_transform_names_the_clustering_just_fitted(
 def test_transform_reports_the_nothing_it_spent(
     ids: list[int], fake_backend: FakeBackend, labeler: ClusterLabeler
 ) -> None:
-    """The naming was paid for at fit; the lookups that follow cost nothing."""
     labeler.fit(TEXTS, CLUSTERS)
     named = labeler.usage_.total
     fake_backend.calls.clear()
@@ -180,13 +168,9 @@ def test_transform_reports_the_nothing_it_spent(
     assert named.requests == 2
 
 
-# --- failures ----------------------------------------------------------------
-
-
 def test_a_naming_failure_aborts_the_fit_under_the_fill_policy(
     fake_backend: FakeBackend, labeler: ClusterLabeler
 ) -> None:
-    """A half-named mapping would poison every later transform, so fill cannot apply."""
     fake_backend.chat_script = lambda call: (
         "battery life"
         if "battery" in call.prompt
@@ -216,9 +200,6 @@ def test_surrounding_whitespace_is_trimmed_from_a_name(
     fake_backend.chat_script = "\n  battery life\n"
 
     assert labeler.fit(TEXTS[:1], [0]).names_ == {0: "battery life"}
-
-
-# --- parameters --------------------------------------------------------------
 
 
 def test_texts_and_cluster_ids_must_match_up(
@@ -252,11 +233,7 @@ def test_invalid_n_exemplars_are_rejected(
         ClusterLabeler(model=FAKE_MODEL, n_exemplars=value).fit(TEXTS, CLUSTERS)
 
 
-# --- prompts and sklearn compliance ------------------------------------------
-
-
 def test_the_default_template_matches_its_documented_placeholders() -> None:
-    """A default template is exactly what an override is held to."""
     ClusterLabeler._check_prompt_template(ClusterLabeler.default_prompt_template)
 
 
@@ -284,7 +261,6 @@ def test_the_labeler_is_stateful(fake_backend: FakeBackend) -> None:
 def test_serving_a_labeler_needs_no_credentials(
     fake_backend: FakeBackend, labeler: ClusterLabeler
 ) -> None:
-    """Its only requests happen at fit, so a bundle must declare no key."""
     labeler.fit(TEXTS, CLUSTERS)
 
     assert labeler.llm_requirements() == ()

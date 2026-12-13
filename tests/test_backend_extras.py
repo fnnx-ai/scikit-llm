@@ -10,7 +10,6 @@ import pytest
 
 from skllm.backends import get_backend, registry
 
-# (provider prefix, the SDK module the adapter imports, the scikit-llm extra)
 OPTIONAL_BACKENDS = [
     ("anthropic", "anthropic", "anthropic"),
     ("google", "google.genai", "google"),
@@ -57,7 +56,6 @@ def test_an_installed_extra_yields_a_usable_adapter(
 def test_an_sdk_that_dropped_a_name_is_not_reported_as_a_missing_extra(
     monkeypatch: pytest.MonkeyPatch, provider: str, package: str, dropped: str
 ) -> None:
-    """An installed-but-incompatible SDK must say so, not send the user to pip."""
     module_name = f"skllm.backends.{provider}"
     monkeypatch.delattr(importlib.import_module(package), dropped)
     monkeypatch.delitem(sys.modules, module_name, raising=False)

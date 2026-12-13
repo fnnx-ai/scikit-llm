@@ -1,5 +1,3 @@
-"""The bounded, order-preserving concurrency behind every batch of requests."""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -24,11 +22,7 @@ def map_concurrently(
     description: str = "",
     fail_fast: bool = False,
 ) -> list[_R | Exception]:
-    """Run ``call`` over ``items`` concurrently, in input order.
-
-    A task that fails contributes its exception in place of a result, unless
-    ``fail_fast`` is set, in which case the first failure aborts the batch and
-    propagates. Every task runs in its own copy of the caller's contextvars
+    """Every task runs in its own copy of the caller's contextvars
     context — they do not reach threads on their own, so an active
     ``config_context`` would otherwise be invisible to every worker.
     """
@@ -68,7 +62,6 @@ def _guarded(call: Callable[[_T], _R], item: _T) -> _R | Exception:
 def _tracked(
     futures: Iterable[Future[Any]], total: int, verbose: int, description: str
 ) -> Iterator[Future[Any]]:
-    """Report completions on a progress bar, disabled for silent or tiny batches."""
     with tqdm(total=total, desc=description, disable=verbose < 1 or total < 2) as bar:
         for future in futures:
             yield future

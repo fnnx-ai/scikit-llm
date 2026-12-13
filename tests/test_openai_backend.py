@@ -111,8 +111,6 @@ def unsupported(param: str) -> Any:
 
 
 class StubOpenAI:
-    """Stands in for ``openai.OpenAI``, recording clients and requests."""
-
     def __init__(self) -> None:
         self.clients: list[dict[str, Any]] = []
         self.requests: list[dict[str, Any]] = []
@@ -203,11 +201,6 @@ def test_structured_calls_use_native_json_schema(
 def test_structured_calls_claim_strict_only_for_closed_schemas(
     stub: StubOpenAI, api_key: str
 ) -> None:
-    """A user's extraction schema is rarely closed, and strict rejects the rest.
-
-    Claiming it anyway would fail the request before the model saw the schema,
-    so the schema still travels — just without the grammar constraint.
-    """
     schema = {"type": "object", "properties": {"name": {"type": "string"}}}
     stub.fallback = completion('{"name": "Ada Lovelace"}')
 
@@ -386,7 +379,6 @@ def test_unsupported_params_are_recognized_without_a_param_field(
 def test_a_rejected_thinking_budget_strips_reasoning_effort(
     stub: StubOpenAI, api_key: str
 ) -> None:
-    """A LiteLLM proxy nests the upstream Gemini error, which blames thinking_budget."""
     stub.answers = [
         api_error(
             BadRequestError,
@@ -446,7 +438,6 @@ def test_params_the_sdk_does_not_name_still_reach_the_wire(
     params: dict[str, Any],
     expected_body: dict[str, Any],
 ) -> None:
-    """The SDK's create() has fixed kwargs, so unnamed params must ride along."""
     sent: dict[str, Any] = {}
 
     def handle(request: httpx.Request) -> httpx.Response:

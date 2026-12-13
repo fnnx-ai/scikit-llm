@@ -143,12 +143,6 @@ class GoogleBackend(BaseBackend):
 
 
 def _build_client(settings: ResolvedConnection) -> Client:
-    """Build a client, folding client options into the SDK's transport config.
-
-    ``http_options`` is this SDK's only home for custom headers and api_version,
-    so a caller's own entries are merged over skllm's rather than colliding with
-    them as a duplicate keyword argument.
-    """
     options = dict(settings.client_options)
     http_options: dict[str, Any] = {
         "base_url": settings.base_url,
@@ -163,7 +157,6 @@ def _build_client(settings: ResolvedConnection) -> Client:
 
 
 def _split_system(messages: Sequence[Message]) -> tuple[str, list[types.Content]]:
-    """Lift system messages into the system instruction, as this API expects."""
     system = "\n\n".join(
         message.content for message in messages if message.role == "system"
     )

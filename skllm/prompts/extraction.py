@@ -1,9 +1,3 @@
-"""Default prompt template for the structured-extraction task.
-
-Every placeholder a template uses is part of the task's documented set, which
-``prompt_template`` overrides are validated against.
-"""
-
 from __future__ import annotations
 
 __all__ = ["EXTRACTION"]

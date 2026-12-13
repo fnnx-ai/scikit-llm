@@ -1,18 +1,3 @@
-"""Loading a bundle back into something callable.
-
-``load`` hands back an :class:`InferenceModel` rather than the estimator: a
-bundle is a deployable artifact, and running it through ``fnnx.Runtime`` is what
-a deployment does — so the object you get locally answers through exactly the
-path a served copy answers through. The estimator itself is one
-:meth:`~InferenceModel.unwrap` away for the in-Python work bundles are not for.
-
-The facade owns the two edges the Runtime leaves open: it converts batches and
-answers between sklearn types and the bundle's JSON channels, and it resolves
-this process's connection config on every call, forwarding it as dynamic
-attributes — so ``config_context`` reads the same around a loaded bundle as
-around a live estimator, whichever handler runs it.
-"""
-
 from __future__ import annotations
 
 import json
@@ -50,28 +35,13 @@ def load(
     handler: type[BaseHandler] | None = None,
     handler_config: Any = None,
 ) -> InferenceModel:
-    """Load an ``.fnnx`` bundle written by :func:`skllm.save`.
-
-    The default handler runs the bundle in this process, which needs a
-    scikit-llm compatible with the one that wrote it; ``fnnx``'s
-    ``StdIOHandler`` runs it in its own environment built from the bundle's
-    pinned dependencies instead.
-
-    Loading executes the bundle's packaged code and unpickles its state — load
+    """Loading executes the bundle's packaged code and unpickles its state — load
     only bundles you trust.
     """
     return InferenceModel(path, handler=handler, handler_config=handler_config)
 
 
 class InferenceModel:
-    """A saved model, callable the way the estimator inside it was.
-
-    It exposes the one task method the bundle recorded — ``predict`` for a
-    classifier or scorer, ``transform`` for a transformer — taking the usual
-    list, array or Series and answering with the array, list of lists or list of
-    records the live object would have produced.
-    """
-
     def __init__(
         self,
         path: str,
@@ -86,10 +56,7 @@ class InferenceModel:
         setattr(self, self.method, self._infer)
 
     def unwrap(self) -> Any:
-        """The fitted object graph the bundle carries, restored in this process.
-
-        For inspection, refitting or recomposition — everything a bundle, which
-        only answers batches, cannot do. Unpickles the payload, so unwrap only
+        """Unpickles the payload, so unwrap only
         bundles you trust.
         """
         return _read_payload(self.path, self._config["state_file"])
@@ -102,9 +69,7 @@ class InferenceModel:
         return decode_output(self._config["exit_kind"], answer[OUTPUT_CHANNEL])
 
     def _attributes(self) -> dict[str, Any]:
-        """What this process's config layers answer for this call.
-
-        Only what the bundle declared is forwarded: a scope may carry
+        """Only what the bundle declared is forwarded: a scope may carry
         credentials and overrides for estimators outside this bundle, which the
         estimator-agnostic in-memory layer would likewise pass over — and which
         the bundle would reject as undeclared.
@@ -128,11 +93,6 @@ class InferenceModel:
         return attributes
 
     def _overrides(self) -> dict[str, Any]:
-        """Alias-targeted generation params, in the shape this bundle takes them.
-
-        A composite is tuned per alias; a single estimator takes the params
-        unkeyed, so only its own alias — if it has one — can name it.
-        """
         if self._config["kind"] == "single":
             return resolve_overrides(self._config.get("alias"))
         return {
@@ -142,7 +102,6 @@ class InferenceModel:
         }
 
     def __getattr__(self, name: str) -> Any:
-        """Say which task method a bundle answers through, when asked the other."""
         if name in TASK_METHODS:
             raise AttributeError(
                 f"This bundle answers through {self._config['method']!r}, not {name!r}."
@@ -151,7 +110,6 @@ class InferenceModel:
 
 
 def _bundle_config(path: str) -> dict[str, Any]:
-    """What ``skllm.save`` recorded about the model inside the bundle."""
     with _bundle_file(path, _VARIANT_CONFIG) as handle:
         variant_config = json.load(handle)
     config = (variant_config.get("extra_values") or {}).get(CONFIG_KEY)
@@ -171,7 +129,6 @@ def _read_payload(path: str, state_file: str) -> Any:
 
 @contextmanager
 def _bundle_file(path: str, member: str) -> Iterator[IO[bytes]]:
-    """One member of a bundle, archived or already unpacked."""
     if os.path.isdir(path):
         with open(os.path.join(path, *member.split("/")), "rb") as handle:
             yield handle

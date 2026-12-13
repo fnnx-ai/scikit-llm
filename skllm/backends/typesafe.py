@@ -1,9 +1,4 @@
-"""The TypeSafe adapter: Jev and other System One models, typed decisions only.
-
-A System One model never generates text — it answers typed questions about a
-state with calibrated probabilities — so this adapter offers ``evaluate`` and
-rejects chat, structured outputs and embeddings outright.
-"""
+"""The TypeSafe adapter: Jev and other System One models, typed decisions only."""
 
 from __future__ import annotations
 

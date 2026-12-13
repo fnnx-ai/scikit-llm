@@ -101,20 +101,12 @@ def validate_alias(alias: str) -> None:
 
 
 def credential_env_vars(provider: str) -> tuple[str, ...]:
-    """Canonical credential environment variables, most specific first."""
     return _KEY_ENV_VARS.get(provider, (f"{provider.upper()}{_KEY_SUFFIX.upper()}",))
 
 
 @contextmanager
 def config_context(**settings: Any) -> Iterator[None]:
-    """Scope connection settings to the current thread or async task.
-
-    Accepts ``<provider>_api_key`` and ``<provider>_base_url`` for any provider,
-    the ``credentials`` (alias -> key) and ``overrides`` (alias -> model params)
-    maps, per-provider ``client_options``, a ``pricing`` map (model -> per-million
-    input/output prices), ``timeout``, ``max_retries`` and ``allow_env_fallback``.
-    Nested contexts override outer ones per setting; ``None`` values are ignored.
-    """
+    """Scope connection settings to the current thread or async task."""
     scope = _build_scope(settings)
     token = _CONFIG_STACK.set((*_CONFIG_STACK.get(), scope))
     try:
@@ -221,7 +213,6 @@ def resolve_max_retries() -> int:
 
 
 def resolve_price(model: str) -> Price | None:
-    """Look up a model's price, by full ``provider::model`` string or bare id."""
     bare_id = model.rpartition("::")[2]
     return _innermost(
         lambda scope: scope.pricing.get(model, scope.pricing.get(bare_id))

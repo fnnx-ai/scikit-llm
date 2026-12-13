@@ -1,8 +1,4 @@
-"""Default prompt templates for the classification tasks.
-
-Every placeholder a template uses is part of the task's documented set, which
-``prompt_template`` overrides are validated against.
-"""
+"""Default prompt templates for the classification tasks."""
 
 from __future__ import annotations
 
@@ -65,7 +61,6 @@ Text sample:
 
 
 def render_labels(labels: Sequence[str]) -> str:
-    """List the categories one per line, so a label may contain any punctuation."""
     return "\n".join(f"- {label}" for label in labels)
 
 

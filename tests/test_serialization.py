@@ -1,9 +1,4 @@
-"""Packaging a fitted graph as an FNNX bundle, and running that bundle.
-
-The bundles here are executed through ``fnnx.Runtime`` exactly as a deployment
-would, with the fake adapter standing in for the providers — so the manifest,
-the wrapper's attribute contract and the estimators all meet on the real path.
-"""
+"""Packaging a fitted graph as an FNNX bundle, and running that bundle."""
 
 from __future__ import annotations
 
@@ -61,7 +56,6 @@ class Movie(BaseModel):
 
 @pytest.fixture
 def openai(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeBackend]:
-    """Answer ``openai::`` with the fake, with a key ambiently available."""
     monkeypatch.setenv("OPENAI_API_KEY", "env-key")
     yield from _registered("openai", OpenAIFake(structured={"label": "positive"}))
 
@@ -122,7 +116,6 @@ def input_dtype(path: str) -> Any:
 
 
 def payload(path: str) -> Any:
-    """The estimator graph the bundle carries, restored straight from the tar."""
     with tarfile.open(path) as tar:
         state = tar.extractfile("variant_artifacts/extra_files/estimator.joblib")
         assert state is not None
@@ -138,9 +131,6 @@ def fitted_classifier(**params: Any) -> ZeroShotClassifier:
     return ZeroShotClassifier(model="openai::gpt-5", verbose=0, **params).fit(
         None, SENTIMENTS
     )
-
-
-# --- credentials are never written -------------------------------------------
 
 
 def test_neither_a_bundle_nor_a_pickle_carries_the_key(
@@ -183,9 +173,6 @@ def test_state_is_versioned_and_a_newer_layout_is_refused(openai: FakeBackend) -
         ZeroShotClassifier().__setstate__({"classes_": ["a"]})
 
 
-# --- what a bundle declares ---------------------------------------------------
-
-
 def test_a_classifier_bundle_declares_its_labels(
     openai: FakeBackend, bundle: Callable[..., str]
 ) -> None:
@@ -226,7 +213,6 @@ def test_an_extractor_bundle_publishes_the_extraction_schema(
 def test_an_extractor_bundle_serves_where_pydantic_is_not_installed(
     openai: FakeBackend, bundle: Callable[..., str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """pydantic is a save-time dependency; the schema travels already compiled."""
     record = {"name": "Dune: Part Two", "year": 2024}
     openai.structured_script = record
     path = bundle(StructuredExtractor(model="openai::gpt-5", schema=Movie, verbose=0))
@@ -395,7 +381,6 @@ def test_an_exit_step_with_no_convention_declares_a_permissive_output(
 def test_a_multi_output_classifier_declares_no_label_enum(
     openai: FakeBackend, bundle: Callable[..., str]
 ) -> None:
-    """Its ``classes_`` is one label set per output, which no enum describes."""
     pipeline = Pipeline(
         [
             ("embed", Vectorizer(model="openai::text-embedding-3-small", verbose=0)),
@@ -427,9 +412,6 @@ def test_a_transformer_bundle_computes_through_transform(
     openai: FakeBackend, bundle: Callable[..., str]
 ) -> None:
     assert extra_values(bundle(Summarizer(verbose=0)))["method"] == "transform"
-
-
-# --- which credentials a bundle asks for --------------------------------------
 
 
 def test_every_provider_in_the_graph_declares_its_own_key(
@@ -584,7 +566,6 @@ def test_a_provider_called_only_at_fit_still_pins_its_extra(
 def test_an_aliased_estimator_on_a_keyless_provider_declares_no_secret(
     ollama: FakeBackend, bundle: Callable[..., str]
 ) -> None:
-    """Routing a credential by name does not invent a credential to route."""
     classifier = ZeroShotClassifier(
         model="ollama::llama3", alias="local", verbose=0
     ).fit(None, SENTIMENTS)
@@ -622,13 +603,9 @@ def test_an_alias_is_declared_once_however_many_providers_share_it(
     }
 
 
-# --- running the bundle -------------------------------------------------------
-
-
 def test_the_shipped_wrapper_needs_nothing_but_fnnx_to_import(
     openai: FakeBackend, bundle: Callable[..., str]
 ) -> None:
-    """The bundle's entry point is loaded before its environment is proven."""
     with tarfile.open(bundle(fitted_classifier())) as tar:
         source = tar.extractfile("variant_artifacts/__pyfunc__.py")
         assert source is not None
@@ -661,7 +638,6 @@ def test_a_bundle_answers_what_the_live_estimator_would(
 def test_a_pipeline_answers_under_the_runtime_what_it_answers_live(
     openai: FakeBackend, bundle: Callable[..., str]
 ) -> None:
-    """The skllm step embeds the new text, the foreign step classifies it."""
     pipeline = Pipeline(
         [
             ("embed", Vectorizer(model="openai::text-embedding-3-small", verbose=0)),
@@ -822,7 +798,6 @@ def test_a_missing_secret_names_both_ways_to_supply_it(
 def test_a_missing_secret_says_when_the_environment_is_being_ignored(
     openai: FakeBackend, bundle: Callable[..., str]
 ) -> None:
-    """A key that is present but deliberately unread must not be mystifying."""
     runtime = Runtime(bundle(fitted_classifier()))
 
     with (
@@ -914,9 +889,6 @@ def test_compute_async_respects_the_handler_worker_cap(
     assert answers == [{"predictions": ["positive"]}] * 2
     (_, first_end), (second_start, _) = sorted(windows)
     assert first_end <= second_start
-
-
-# --- what may be saved --------------------------------------------------------
 
 
 def test_an_estimator_saves_itself(openai: FakeBackend, tmp_path: Any) -> None:

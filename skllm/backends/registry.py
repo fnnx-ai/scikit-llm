@@ -1,5 +1,3 @@
-"""The provider registry and ``provider::model_id`` dispatch."""
-
 from __future__ import annotations
 
 import re
@@ -45,7 +43,6 @@ class ModelRef(NamedTuple):
 
 
 def parse_model(model: str) -> ModelRef:
-    """Split a ``provider::model_id`` string; a bare id means OpenAI."""
     if not isinstance(model, str) or not model.strip():
         raise ValueError(
             f"Invalid model string {model!r}: expected 'provider{PROVIDER_SEPARATOR}"
@@ -66,7 +63,6 @@ def parse_model(model: str) -> ModelRef:
 
 
 def register_backend(prefix: str, backend: Backend) -> None:
-    """Make ``backend`` reachable as ``prefix::model_id``, replacing any existing one."""
     if not isinstance(prefix, str) or not _PROVIDER_PATTERN.match(prefix):
         raise ValueError(
             f"Invalid provider prefix {prefix!r}: prefixes must match "
@@ -83,7 +79,6 @@ def register_backend(prefix: str, backend: Backend) -> None:
 
 
 def get_backend(provider: str) -> Backend:
-    """Return the adapter registered for ``provider``, importing built-ins lazily."""
     with _LOCK:
         registered = _BACKENDS.get(provider)
     if registered is not None:

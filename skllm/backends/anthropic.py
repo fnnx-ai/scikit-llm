@@ -42,7 +42,6 @@ __all__ = ["AnthropicBackend"]
 
 DEFAULT_MAX_TOKENS = 4096
 
-#: The name the forced tool is given; the model's arguments are the answer.
 RESPONSE_TOOL = "respond"
 
 #: "Overloaded" — a 5xx in spirit, but its own status code, and only some SDK
@@ -57,8 +56,6 @@ _CLIENTS: ClientCache[Anthropic] = ClientCache()
 class AnthropicBackend(BaseBackend):
     provider: ClassVar[str] = "anthropic"
     credential_env_var: ClassVar[str | None] = "ANTHROPIC_API_KEY"
-    # No reasoning default beyond the inherited temperature 0: extended thinking
-    # is opt-in on this API, so there is nothing to switch off.
     # A tool's input_schema is passed to the model as written, so array bounds
     # reach it rather than being rejected.
     schema_constraints: ClassVar[frozenset[str]] = frozenset({"maxItems"})
@@ -92,7 +89,6 @@ class AnthropicBackend(BaseBackend):
         params: dict[str, Any],
         settings: ResolvedConnection,
     ) -> Response[Any]:
-        """Constrain the answer by forcing a tool call whose input is the schema."""
         params = {
             "tools": [
                 {
@@ -191,7 +187,6 @@ def _thinking_enabled(params: Mapping[str, Any]) -> bool:
 
 
 def _split_system(messages: Sequence[Message]) -> tuple[str, list[MessageParam]]:
-    """Lift system messages out of the turn list, as this API expects."""
     system = "\n\n".join(
         message.content for message in messages if message.role == "system"
     )

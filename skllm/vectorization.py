@@ -67,7 +67,6 @@ class Vectorizer(TransformerMixin, StatelessMixin, BaseLLMEstimator):
         self.batch_size = batch_size
 
     def transform(self, X: Any) -> np.ndarray:
-        """Embed every text, returning one row per sample in input order."""
         self._check_ready()
         texts = as_texts(X)
         batches = [
@@ -87,13 +86,7 @@ class Vectorizer(TransformerMixin, StatelessMixin, BaseLLMEstimator):
         return np.asarray(vectors, dtype=float)
 
     def _request_params(self) -> dict[str, Any]:
-        """Embedding requests take no alias-targeted override.
-
-        Overrides carry generation params, and an alias is not always the
-        vectorizer's alone: the one a ``DynamicFewShotClassifier`` builds shares
-        the classifier's, so that both authenticate as one estimator. A
-        temperature aimed at the classifier must not arrive here verbatim.
-        """
+        """Embedding requests take no alias-targeted override."""
         return dict(self.model_params or {})
 
     def _check_params(self) -> None:

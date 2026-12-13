@@ -1,11 +1,4 @@
-"""Multi-model consensus ensembles.
-
-Asking several models and taking the majority answer is a cheap way to trade
-requests for reliability, and it is only worth the cost when the members
-disagree independently — which is why the panel is free to mix providers,
-models and prompts, and why every member keeps its own credentials and error
-policy.
-"""
+"""Multi-model consensus ensembles."""
 
 from __future__ import annotations
 
@@ -75,7 +68,6 @@ class ConsensusClassifier(ClassifierMixin, BaseLLMEstimator):
         self.verbose = verbose
 
     def fit(self, X: Any, y: Any) -> Self:
-        """Fit a clone of every member on the same data, pre-fitted or not."""
         self._check_params()
         classes = _distinct(_check_labels(y))
         estimators = [clone(estimator) for estimator in self.estimators]
@@ -86,13 +78,11 @@ class ConsensusClassifier(ClassifierMixin, BaseLLMEstimator):
         return self
 
     def predict(self, X: Any) -> np.ndarray:
-        """The label with the most votes, ``default_label`` where none was cast."""
         return np.asarray(
             [self._decide(votes) for votes in self._collect_votes(X)], dtype=object
         )
 
     def predict_proba(self, X: Any) -> np.ndarray:
-        """Each class's share of the weight that voted, aligned with ``classes_``."""
         rows = [self._fractions(votes) for votes in self._collect_votes(X)]
         return np.asarray(rows, dtype=float).reshape(len(rows), len(self.classes_))
 
@@ -176,8 +166,6 @@ class ConsensusClassifier(ClassifierMixin, BaseLLMEstimator):
             for index, sample_votes in enumerate(votes)
             if not sample_votes
         )
-        # The members counted the samples they themselves filled; these are the
-        # ones the ensemble could not answer at all.
         self._record_usage(replace(self._spent(), failures=len(errors)), errors)
         if errors:
             if self.on_error == "raise":
@@ -189,7 +177,6 @@ class ConsensusClassifier(ClassifierMixin, BaseLLMEstimator):
         return votes
 
     def _ballots(self, texts: Sequence[str]) -> list[np.ndarray]:
-        """Every member's predictions for the whole batch, asked concurrently."""
         outcomes = map_concurrently(
             lambda estimator: estimator.predict(texts),
             self.estimators_,
@@ -206,7 +193,6 @@ class ConsensusClassifier(ClassifierMixin, BaseLLMEstimator):
         return [1.0] * len(self.estimators_) if self.weights is None else self.weights
 
     def _spent(self) -> UsageRecord:
-        """What the members' last operation cost — the ensemble issues no request."""
         return sum(
             (estimator.usage_.last for estimator in self.estimators_), UsageRecord()
         )

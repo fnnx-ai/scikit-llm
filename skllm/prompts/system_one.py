@@ -1,9 +1,4 @@
-"""Question wording for System One models, which take typed questions, not prompts.
-
-The text travels as the question's ``state``; these instructions name what to
-decide about it, and any data they need rides alongside, referred to by key in
-backticks as the provider recommends.
-"""
+"""Question wording for System One models, which take typed questions, not prompts."""
 
 from __future__ import annotations
 

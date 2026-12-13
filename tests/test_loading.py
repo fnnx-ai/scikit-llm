@@ -1,11 +1,3 @@
-"""Loading a bundle back: what ``skllm.load`` hands over, and how it calls.
-
-The facade is exercised the way a user meets it — save a fitted estimator, load
-the bundle, call it — with the fake adapter standing in for the providers. What
-is asserted throughout is equivalence: the loaded model answers what the live
-one answered, in the same container, authenticating the same way.
-"""
-
 from __future__ import annotations
 
 import json
@@ -59,8 +51,6 @@ MOVIE_SCHEMA = {
 
 
 class Case(NamedTuple):
-    """One estimator, the batch to call it with, and what its backend answers."""
-
     name: str
     build: Callable[[], Any]
     X: Any
@@ -148,9 +138,7 @@ CASES = [
 
 
 class RecordingHandler(LocalHandler):
-    """The default handler, plus a record of what the facade forwarded to it.
-
-    The forwarding is invisible in-process — a local bundle would resolve the
+    """The forwarding is invisible in-process — a local bundle would resolve the
     same context itself — but it is the whole of what an isolated handler, whose
     process holds none of this scope, has to go on.
     """
@@ -165,7 +153,6 @@ class RecordingHandler(LocalHandler):
 
 @pytest.fixture
 def openai(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeBackend]:
-    """Answer ``openai::`` with the fake, with a key ambiently available."""
     monkeypatch.setenv("OPENAI_API_KEY", "env-key")
     backend = OpenAIFake(structured=LABEL)
     register_backend("openai", backend)
@@ -199,7 +186,6 @@ def fitted_classifier(**params: Any) -> ZeroShotClassifier:
 
 
 def assert_same_answer(loaded: Any, live: Any) -> None:
-    """The loaded answer is the live one: same container, same values."""
     assert type(loaded) is type(live)
     if not isinstance(live, np.ndarray):
         assert loaded == live
@@ -209,9 +195,6 @@ def assert_same_answer(loaded: Any, live: Any) -> None:
         assert loaded.tolist() == live.tolist()
     else:
         assert np.array_equal(loaded, live, equal_nan=True)
-
-
-# --- round-trip equivalence ---------------------------------------------------
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
@@ -230,9 +213,7 @@ def test_a_loaded_bundle_answers_what_the_estimator_answered(
 def test_a_pipeline_bundle_answers_what_the_pipeline_answered(
     openai: FakeBackend, bundle: Callable[..., str]
 ) -> None:
-    """The skllm step embeds the new text, the foreign step classifies it.
-
-    The step's key travels nowhere: stripping applies inside a foreign structure
+    """The step's key travels nowhere: stripping applies inside a foreign structure
     too, and the loaded bundle takes the calling process's key instead.
     """
     pipeline = Pipeline(
@@ -292,12 +273,8 @@ def test_an_empty_batch_answers_empty_without_a_request(
     issued = len(openai.calls)
 
     assert list(classifier.predict([])) == []
-    # Two-dimensional, as the live Vectorizer answers an empty batch.
     assert embedder.transform([]).shape == vectorizer.transform([]).shape == (0, 0)
     assert len(openai.calls) == issued
-
-
-# --- credentials and overrides come from the calling process ------------------
 
 
 def test_the_key_comes_from_the_calling_process(
@@ -352,7 +329,6 @@ def test_the_facade_forwards_what_the_bundle_declared_and_nothing_else(
 def test_a_lone_estimator_is_tuned_by_its_own_alias_not_a_component_s(
     openai: FakeBackend, bundle: Callable[..., str], recorded: list[dict[str, Any]]
 ) -> None:
-    """Its vectorizer is aliased too, but serving tunes only the estimator itself."""
     keys = {"chat": "sk-chat", "a_embed": "sk-embed"}
 
     with config_context(credentials=keys):
@@ -411,9 +387,7 @@ def test_an_override_reaches_exactly_the_member_it_names(
 def test_an_override_reaches_a_member_as_the_value_it_was_given(
     openai: FakeBackend, bundle: Callable[..., str]
 ) -> None:
-    """A member's params are undeclared, so the bundle retypes none of them.
-
-    ``user`` is a string OpenAI rejects as an integer: a scope that reads one
+    """``user`` is a string OpenAI rejects as an integer: a scope that reads one
     way around the live ensemble must not read another way around its bundle.
     """
     ensemble = ConsensusClassifier(
@@ -443,9 +417,6 @@ def test_a_base_url_reaches_the_provider(
 
     assert recorded[-1]["openai_base_url"] == "http://localhost:8000/v1"
     assert openai.calls[-1].base_url == "http://localhost:8000/v1"
-
-
-# --- back to a live object ----------------------------------------------------
 
 
 def test_unwrap_restores_the_fitted_estimator_without_its_key(

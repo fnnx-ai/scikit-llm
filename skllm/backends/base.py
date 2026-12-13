@@ -1,9 +1,4 @@
-"""Provider adapter protocol and the machinery every adapter shares.
-
-Adapters are stateless singletons: everything that varies per call — the model
-id, generation params and the caller's own connection settings — travels with
-the call, so estimators never hold clients, keys or connections.
-"""
+"""Provider adapter protocol and the machinery every adapter shares."""
 
 from __future__ import annotations
 
@@ -109,13 +104,7 @@ class ResolvedConnection:
 
 @runtime_checkable
 class Backend(Protocol):
-    """What an adapter must expose to be registered under a provider prefix.
-
-    ``provider`` names the config namespace the adapter resolves connection
-    settings from; ``credential_env_var`` is its canonical key variable, or
-    ``None`` for keyless providers. Both are read-only, so adapters may declare
-    them as class or instance attributes.
-    """
+    """What an adapter must expose to be registered under a provider prefix."""
 
     @property
     def provider(self) -> str: ...
@@ -156,15 +145,7 @@ class Backend(Protocol):
 
 @runtime_checkable
 class SystemOneBackend(Protocol):
-    """An adapter for System One models, which return typed decisions, not text.
-
-    ``evaluate`` asks questions about one ``state`` (a text, or JSON data) in a
-    single request. ``questions`` maps ids of the caller's choosing to questions
-    in the wire format — ``{"type": "choice" | "noul" | "score",
-    "instructions": ..., "criteria": ...}`` — and every answer comes back as a
-    JSON object under its question's id. Estimators that can phrase their task
-    as such questions detect this protocol and use it instead of ``structured``.
-    """
+    """An adapter for System One models, which return typed decisions, not text."""
 
     @property
     def max_choice_options(self) -> int: ...
@@ -184,12 +165,7 @@ class SystemOneBackend(Protocol):
 
 
 class BaseBackend(ABC):
-    """Shared adapter behavior: resolution, retries and advisory defaults.
-
-    Subclasses implement the provider-specific ``_chat``/``_structured``/
-    ``_embed`` hooks and receive already-resolved connection settings plus the
-    effective generation params.
-    """
+    """Shared adapter behavior: resolution, retries and advisory defaults."""
 
     provider: ClassVar[str]
     credential_env_var: ClassVar[str | None] = None
@@ -313,19 +289,13 @@ class BaseBackend(ABC):
         )
 
     def seed_unsupported(self, model: str) -> frozenset[str]:
-        """Injected defaults a known model family rejects, to skip a round-trip.
-
-        Only an optimization: the error-driven fallback in :meth:`_invoke` is the
-        source of truth, so models unknown to the seed list still work.
-        """
+        """Injected defaults a known model family rejects, to skip a round-trip."""
         return frozenset()
 
     def _unsupported_param(self, exc: BaseException) -> str | None:
-        """The request param a provider error rejects, if it names one."""
         return None
 
     def _is_transient(self, exc: BaseException) -> bool:
-        """Whether a failure is worth retrying — rate limits, timeouts, 5xx."""
         return isinstance(exc, self.transient_errors)
 
     def _retry_after(self, exc: BaseException) -> float | None:
@@ -351,12 +321,6 @@ class BaseBackend(ABC):
         call: Callable[[dict[str, Any], ResolvedConnection], _T],
     ) -> _T:
         """Issue a request, adapting the defaults skllm injected if rejected.
-
-        A provider that rejects one of *our* defaults costs one extra round-trip
-        per model: the offending default is dropped here and remembered for the
-        rest of the process. Caller-supplied params are never touched — an
-        unsupported one surfaces the provider's own error.
-
         Only a stripped request that actually succeeded is remembered: caching an
         unverified guess would silently drop the default from every later call
         for that model, and a wasted round-trip is the cheaper mistake.
@@ -417,11 +381,7 @@ class BaseBackend(ABC):
 
 
 class ClientCache(Generic[_T]):
-    """One provider client per distinct connection, keeping HTTP pools warm.
-
-    Adapters stay stateless — the cache is keyed by the resolved connection, so a
-    call never sees a client built for someone else's credentials.
-    """
+    """One provider client per distinct connection, keeping HTTP pools warm."""
 
     def __init__(self, max_size: int = 32) -> None:
         self._clients: dict[tuple[Any, ...], _T] = {}
@@ -497,14 +457,7 @@ def named_unsupported_param(message: str, names: Iterable[str]) -> str | None:
 
 
 def request_args(params: Mapping[str, Any], accepted: frozenset[str]) -> dict[str, Any]:
-    """Route params an SDK does not name through its ``extra_body`` passthrough.
-
-    OpenAI- and Anthropic-style SDKs take fixed keyword arguments, so a request
-    param they do not name (Ollama's num_ctx, a proxy's own knobs, a typo) would
-    die as a local TypeError. ``extra_body`` is merged into the request body
-    verbatim, so every model_param reaches the provider and an unsupported one
-    surfaces the provider's own error, never ours.
-    """
+    """Route params an SDK does not name through its ``extra_body`` passthrough."""
     args = {name: value for name, value in params.items() if name in accepted}
     unnamed = {name: value for name, value in params.items() if name not in accepted}
     if unnamed:
@@ -517,11 +470,7 @@ def strict_dialect(schema: Any) -> bool:
 
     Strict mode grammar-constrains the answer, but only accepts schemas in that
     closed subset — a request claiming strict for any other schema is rejected
-    outright, before the model ever sees it. skllm builds its own task schemas
-    that way; a user's extraction schema need not (a pydantic model compiles to
-    neither marker), so the flag is asked for only where it holds. The same
-    schema still travels with the request either way, and the estimator
-    validates the answer against it regardless.
+    outright, before the model ever sees it.
     """
     if isinstance(schema, (list, tuple)):
         return all(strict_dialect(item) for item in schema)

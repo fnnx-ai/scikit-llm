@@ -1,9 +1,4 @@
-"""The in-memory backend that stands in for a provider across the test suite.
-
-It is a real adapter registered through the public registry, so tests exercise
-the actual resolution, retry and default-injection paths — only the HTTP call is
-replaced by a script.
-"""
+"""The in-memory backend that stands in for a provider across the test suite."""
 
 from __future__ import annotations
 
@@ -23,8 +18,6 @@ from skllm.backends import (
 
 EMBEDDING_DIM = 16
 
-#: A scripted answer: a value, an exception to raise, a list consumed one call
-#: at a time, or a callable computing one from the recorded call.
 Script = Any
 
 
@@ -161,15 +154,11 @@ class AnthropicFake(FakeBackend):
 
 
 class OllamaFake(FakeBackend):
-    """A keyless provider, as the Ollama profile is."""
-
     provider: ClassVar[str] = "ollama"
     credential_env_var: ClassVar[str | None] = None
 
 
 class SystemOneFake(FakeBackend):
-    """A System One provider: typed questions in, JSON answers out, no text."""
-
     provider: ClassVar[str] = "typesafe"
     credential_env_var: ClassVar[str | None] = "TYPESAFE_API_KEY"
     max_choice_options: ClassVar[int] = 255
@@ -208,7 +197,6 @@ class SystemOneFake(FakeBackend):
 
 
 def _next(script: Script, call: FakeCall) -> Any:
-    """Resolve one scripted answer, raising it when it is an exception."""
     if callable(script):
         answer = script(call)
     elif isinstance(script, list):
@@ -224,7 +212,6 @@ def _next(script: Script, call: FakeCall) -> Any:
 
 
 def _embedding(text: str) -> list[float]:
-    """A deterministic bag-of-characters vector: similar texts land close."""
     vector = [0.0] * EMBEDDING_DIM
     for character in text.lower():
         vector[ord(character) % EMBEDDING_DIM] += 1.0

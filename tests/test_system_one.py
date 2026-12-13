@@ -66,11 +66,7 @@ def score(level: float) -> dict[str, Any]:
 
 
 def by_state(answers: Mapping[str, Any]) -> Callable[[FakeCall], Any]:
-    """Answer each call according to the text it asks about."""
     return lambda call: answers[call.state]
-
-
-# --- single-label -------------------------------------------------------------
 
 
 def test_a_zero_shot_classifier_asks_one_choice_about_the_text(
@@ -114,7 +110,6 @@ def test_single_label_probabilities_are_the_models_own(jev: SystemOneFake) -> No
 def test_predict_is_the_argmax_of_predict_proba_ties_to_the_earliest_class(
     jev: SystemOneFake,
 ) -> None:
-    """The provider's own ``choice`` may break the tie differently."""
     jev.answers_script = choice({"negative": 0.1, "neutral": 0.45, "positive": 0.45})
     jev.answers_script["category"]["choice"] = "positive"
     classifier = ZeroShotClassifier(model=MODEL, verbose=0).fit(None, SENTIMENTS)
@@ -246,9 +241,6 @@ def test_a_system_one_member_votes_in_a_consensus(
     assert ensemble.predict(["Works great"]).tolist() == ["positive"]
 
 
-# --- multi-label --------------------------------------------------------------
-
-
 def test_a_multi_label_classifier_asks_one_yes_no_per_class_in_one_request(
     jev: SystemOneFake,
 ) -> None:
@@ -315,9 +307,6 @@ def test_a_multi_label_few_shot_classifier_gives_each_class_its_examples(
     }
 
 
-# --- scoring ------------------------------------------------------------------
-
-
 def test_a_rubric_scorer_rates_on_one_level_per_whole_number(
     jev: SystemOneFake,
 ) -> None:
@@ -369,9 +358,6 @@ def test_the_widest_scale_uses_every_level(jev: SystemOneFake) -> None:
     assert len(jev.calls[0].questions["score"]["criteria"]) == 10
 
 
-# --- what a System One model cannot serve -------------------------------------
-
-
 @pytest.mark.parametrize(
     "estimator",
     [Summarizer(model=MODEL), Vectorizer(model=MODEL)],
@@ -384,9 +370,6 @@ def test_estimators_that_need_text_refuse_a_system_one_model(
         estimator.fit(REVIEWS)
 
     assert jev.calls == []
-
-
-# --- serving ------------------------------------------------------------------
 
 
 def test_a_bundle_declares_the_typesafe_key_and_extra(

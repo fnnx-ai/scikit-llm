@@ -62,8 +62,6 @@ def api_error(
 
 
 class StubClient:
-    """Stands in for ``genai.Client``, recording clients and requests."""
-
     def __init__(self) -> None:
         self.clients: list[dict[str, Any]] = []
         self.requests: list[dict[str, Any]] = []

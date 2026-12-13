@@ -1,11 +1,5 @@
 """Packaging a fitted object graph as a self-describing FNNX bundle.
 
-The whole graph travels as one joblib payload, so any sklearn composition — a
-pipeline, a meta-estimator, a bare estimator — is packaged without being taken
-apart. What the bundle adds around that payload is the contract: the IO schemas
-it accepts and publishes, the credentials it needs and how to supply them, the
-generation params a call may override, and the environment it runs in.
-
 Credentials are excluded by construction: the payload is written through the
 estimators' own credential-stripping state, and keys are re-supplied at serving
 time through dynamic attributes or the serving process's config layers.
@@ -56,7 +50,6 @@ OUTPUT_DTYPE = "ext::skllm::predictions"
 CREDENTIAL_ATTRIBUTE_PREFIX = "credential_"
 CREDENTIAL_ENV_PREFIX = "SKLLM_CREDENTIAL_"
 
-#: Providers whose SDK is not a core dependency, and the extra that installs it.
 PROVIDER_EXTRAS = {
     "anthropic": "anthropic",
     "google": "google",
@@ -66,11 +59,7 @@ PROVIDER_EXTRAS = {
 
 
 def save(estimator: Any, path: str) -> None:
-    """Write a fitted sklearn object containing skllm estimators to ``path``.
-
-    The object may be a skllm estimator or any sklearn composition holding at
-    least one — the graph is packaged whole. Credentials are never written.
-    """
+    """Write a fitted sklearn object containing skllm estimators to ``path``."""
     from skllm import __version__
 
     check_is_fitted(estimator)
@@ -182,7 +171,6 @@ def _credential_attributes(requirements: Sequence[Requirement]) -> list[dict[str
 
 
 def _base_url_attributes(requirements: Sequence[Requirement]) -> list[dict[str, str]]:
-    """Where each discovered provider is reached — serving topology, not identity."""
     return [
         {"attribute": f"{provider}_base_url", "provider": provider}
         for provider in _unique(provider for provider, _ in requirements)
@@ -237,7 +225,6 @@ def _dynamic_attributes(config: dict[str, Any]) -> list[Var]:
 
 
 def _env_vars(credentials: Sequence[dict[str, Any]]) -> list[Var]:
-    """The environment the serving process may answer the credential calls from."""
     return [
         Var(
             name=entry["env_var"],

@@ -1,11 +1,4 @@
-"""Finding the skllm estimators inside an arbitrary sklearn object graph.
-
-Discovery is two-level and read-only. A generic walk locates the skllm
-estimators held anywhere in a foreign structure — a pipeline, a meta-estimator,
-a plain container — and each of them then reports its own credential
-requirements, recursing through skllm-native nesting on its own. Only skllm
-classes know about skllm nesting, so the foreign walk never has to.
-"""
+"""Finding the skllm estimators inside an arbitrary sklearn object graph."""
 
 from __future__ import annotations
 
@@ -23,26 +16,18 @@ _T = TypeVar("_T")
 
 
 class ModelUse(NamedTuple):
-    """One model a bundle talks to, for the bundle's identity metadata."""
-
     model: str
     provider: str
     alias: str | None
 
 
 def find_estimators(obj: Any) -> list[BaseLLMEstimator]:
-    """Every skllm estimator reachable from ``obj`` through foreign structures.
-
-    Recursion stops at a skllm estimator: what it holds is its own business, and
-    it reports that through :meth:`BaseLLMEstimator.llm_components`.
-    """
     found: list[BaseLLMEstimator] = []
     _walk(obj, found, set())
     return found
 
 
 def components(obj: Any) -> tuple[BaseLLMEstimator, ...]:
-    """Every skllm estimator in the graph, skllm-native nesting included."""
     return _unique(
         component
         for estimator in find_estimators(obj)
@@ -51,7 +36,6 @@ def components(obj: Any) -> tuple[BaseLLMEstimator, ...]:
 
 
 def requirements(obj: Any) -> tuple[Requirement, ...]:
-    """The provider/alias pairs the graph needs credentials for, deduplicated."""
     return _unique(
         requirement
         for estimator in find_estimators(obj)
@@ -60,11 +44,6 @@ def requirements(obj: Any) -> tuple[Requirement, ...]:
 
 
 def model_uses(obj: Any) -> tuple[ModelUse, ...]:
-    """The distinct models the graph talks to, in discovery order.
-
-    Estimators that name no model of their own — an ensemble votes, its members
-    call — contribute nothing but are walked through all the same.
-    """
     return _unique(
         ModelUse(
             component.model, parse_model(component.model).provider, component.alias

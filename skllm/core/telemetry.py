@@ -1,9 +1,4 @@
-"""Best-effort OpenTelemetry ``gen_ai`` spans, one per LLM request.
-
-Inert unless the application both installed ``opentelemetry-api`` and configured
-a tracer provider: scikit-llm takes no opentelemetry dependency and never
-installs or mutates a provider of its own.
-"""
+"""Best-effort OpenTelemetry ``gen_ai`` spans, one per LLM request."""
 
 from __future__ import annotations
 
@@ -20,7 +15,6 @@ TRACER_NAME = "scikit-llm"
 
 @contextmanager
 def llm_span(operation: str, provider: str, model: str) -> Iterator[Any | None]:
-    """Wrap one provider request in a span, or in nothing at all."""
     tracer = _tracer()
     if tracer is None:
         yield None
@@ -38,7 +32,6 @@ def llm_span(operation: str, provider: str, model: str) -> Iterator[Any | None]:
 
 
 def set_usage(span: Any | None, usage: Usage, cost: float | None) -> None:
-    """Attach what the request cost; must run before the span is closed."""
     if span is None:
         return
     span.set_attribute("gen_ai.usage.input_tokens", usage.input_tokens)
@@ -48,11 +41,6 @@ def set_usage(span: Any | None, usage: Usage, cost: float | None) -> None:
 
 
 def _tracer() -> Any | None:
-    """The application's tracer, or ``None`` when nobody configured one.
-
-    A proxy or no-op provider means the application never installed a real one,
-    so no span is started at all rather than a non-recording one.
-    """
     try:
         from opentelemetry import trace
     except ImportError:

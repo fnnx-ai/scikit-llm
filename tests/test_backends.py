@@ -32,8 +32,6 @@ PROMPT = [Message("system", "classify"), Message("user", "I love it")]
 
 
 class UnsupportedParamError(RuntimeError):
-    """Stands in for a provider rejecting one named request parameter."""
-
     def __init__(self, param: str) -> None:
         super().__init__(f"Unsupported parameter: {param!r}")
         self.param = param
@@ -67,8 +65,6 @@ class MyCorpBackend(FakeBackend):
 
 
 class TextOnlyBackend(BaseBackend):
-    """An adapter that offers chat but no embeddings, like Anthropic's."""
-
     provider: ClassVar[str] = "textonly"
 
     def _chat(
@@ -480,7 +476,6 @@ CLOSED_SCHEMA = {
         ({**CLOSED_SCHEMA, "additionalProperties": True}, False),
         # An optional property: strict mode has no way to express one.
         ({**CLOSED_SCHEMA, "required": []}, False),
-        # A nested object left open, which strict mode rejects just as loudly.
         (
             {
                 **CLOSED_SCHEMA,
@@ -488,7 +483,6 @@ CLOSED_SCHEMA = {
             },
             False,
         ),
-        # Where the nesting lives makes no difference: $defs, arrays, unions.
         ({"$defs": {"open": {"type": "object"}}, **CLOSED_SCHEMA}, False),
         (
             {

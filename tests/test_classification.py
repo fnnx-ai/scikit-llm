@@ -56,9 +56,6 @@ def multi_label(fake_backend: FakeBackend) -> MultiLabelZeroShotClassifier:
     )
 
 
-# --- fitting -----------------------------------------------------------------
-
-
 def test_zero_shot_derives_sorted_classes_and_predicts_a_label(
     fake_backend: FakeBackend,
 ) -> None:
@@ -170,9 +167,6 @@ def test_a_failed_fit_leaves_the_estimator_unfitted(X: Any, y: Any) -> None:
         classifier.predict(["I love it"])
 
 
-# --- prompts -----------------------------------------------------------------
-
-
 def test_the_prompt_lists_every_class_and_the_sample(
     zero_shot: ZeroShotClassifier, fake_backend: FakeBackend
 ) -> None:
@@ -240,9 +234,6 @@ def test_an_invalid_prompt_template_names_the_placeholders() -> None:
     assert "must use exactly ['labels', 'text']" in message
 
 
-# --- failures ----------------------------------------------------------------
-
-
 def test_a_label_outside_the_classes_is_a_sample_failure(
     fake_backend: FakeBackend,
 ) -> None:
@@ -301,9 +292,6 @@ def test_the_raise_policy_aborts_the_batch(fake_backend: FakeBackend) -> None:
 
     with pytest.raises(RuntimeError, match="the provider rejected the request"):
         classifier.predict(REVIEWS)
-
-
-# --- multi-label -------------------------------------------------------------
 
 
 def test_multi_label_predictions_are_ragged_lists(
@@ -389,9 +377,6 @@ def test_multi_label_few_shot_examples_render_every_label(
     classifier.predict(["Solid"])
 
     assert "Categories: quality, price" in fake_backend.prompts[0]
-
-
-# --- sampled voting ----------------------------------------------------------
 
 
 def test_votes_are_aggregated_by_majority(fake_backend: FakeBackend) -> None:
@@ -595,8 +580,6 @@ def test_invalid_max_labels_are_rejected() -> None:
         )
 
 
-# --- dynamic few-shot --------------------------------------------------------
-
 #: Where each text sits on the unit circle, so which examples are nearest is a
 #: fact of the test rather than of the fake backend's own embedding.
 ANGLES = {
@@ -633,7 +616,6 @@ def dynamic(fake_backend: FakeBackend) -> DynamicFewShotClassifier:
 def test_each_class_contributes_its_own_nearest_examples(
     fake_backend: FakeBackend,
 ) -> None:
-    """A class with fewer examples than n_examples contributes what it has."""
     fake_backend.embedding_script = embed_by_angle
     fake_backend.structured_script = label("price")
     classifier = DynamicFewShotClassifier(
@@ -733,7 +715,6 @@ def test_the_default_vectorizer_inherits_the_connection_config(
 def test_the_inherited_connection_config_is_not_pickled(
     fake_provider: Callable[[str], FakeBackend],
 ) -> None:
-    """The fit-created vectorizer holds the key in memory, never in the payload."""
     fake_provider("openai")
     classifier = DynamicFewShotClassifier(
         model="openai::a-chat-model", verbose=0, api_key="sk-secret"
@@ -827,9 +808,6 @@ def test_the_retrieval_indexes_survive_a_pickle_round_trip(
     prompts = [call.prompt for call in fake_backend.calls if call.kind == "structured"]
     assert prompts[-1] == prompts[-2]  # the same examples were retrieved
     assert "It broke on day one" in prompts[-1]
-
-
-# --- sklearn compliance ------------------------------------------------------
 
 
 @pytest.mark.parametrize(

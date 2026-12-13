@@ -13,7 +13,6 @@ FAKE_PROVIDER = "fake"
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep tests hermetic against whatever the developer's shell exports."""
     for name in list(os.environ):
         if (
             name.startswith("SKLLM_")
@@ -25,7 +24,6 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def clean_process_caches() -> Iterator[None]:
-    """Reset the caches adapters keep for the process lifetime."""
     yield
     base._UNSUPPORTED.clear()
     for cache in base._CLIENT_CACHES:

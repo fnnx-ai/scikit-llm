@@ -1,8 +1,4 @@
-"""Default prompt templates for the text-to-text tasks.
-
-Every placeholder a template uses is part of the task's documented set, which
-``prompt_template`` overrides are validated against.
-"""
+"""Default prompt templates for the text-to-text tasks."""
 
 from __future__ import annotations
 

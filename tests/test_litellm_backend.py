@@ -16,8 +16,6 @@ from skllm.config import config_context
 
 MODEL = "vertex_ai/gemini-2.5-pro"
 PROMPT = [Message("system", "classify"), Message("user", "I love it")]
-# Closed, as every schema skllm builds for a task is: that is what lets a
-# request claim strict mode.
 LABEL_SCHEMA = {
     "type": "object",
     "properties": {"label": {"enum": ["positive", "negative"]}},
@@ -75,8 +73,6 @@ def api_error(
 
 
 class StubLiteLLM:
-    """Records the calls litellm would have translated into provider requests."""
-
     def __init__(self) -> None:
         self.requests: list[dict[str, Any]] = []
         self.answers: list[Any] = []
@@ -138,7 +134,6 @@ def test_the_model_id_reaches_litellm_verbatim(stub: StubLiteLLM) -> None:
 
 
 def test_no_credential_is_required(stub: StubLiteLLM) -> None:
-    """litellm reads each provider's own env vars, so skllm demands no key."""
     LiteLLMBackend().chat(MODEL, PROMPT)
 
     assert "api_key" not in stub.requests[0]
@@ -157,7 +152,6 @@ def test_supplied_connection_settings_are_forwarded(stub: StubLiteLLM) -> None:
 
 
 def test_model_params_may_shadow_a_connection_setting(stub: StubLiteLLM) -> None:
-    """timeout is a legal litellm request arg, so an overlap must not be a TypeError."""
     with config_context(timeout=12.0):
         LiteLLMBackend().chat(MODEL, PROMPT, params={"timeout": 30})
 

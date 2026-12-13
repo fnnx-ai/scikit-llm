@@ -1,11 +1,4 @@
-"""Zero-shot, few-shot and multi-label text classifiers.
-
-Labels are obtained through structured outputs constrained to ``classes_``, so a
-prediction is either one of the fitted labels or a reported sample failure —
-never an unconstrained string. A System One model is asked typed questions
-instead — a choice among the classes, or a yes/no per class — and its
-probabilities back ``predict_proba`` directly.
-"""
+"""Zero-shot, few-shot and multi-label text classifiers."""
 
 from __future__ import annotations
 
@@ -50,20 +43,12 @@ __all__ = [
     "ZeroShotClassifier",
 ]
 
-#: How much of an unusable answer an error message quotes.
 _QUOTED_ANSWER_CHARS = 200
 
-#: The id a single-label classifier asks its one System One question under.
 _CATEGORY_ID = "category"
 
 
 class _BaseClassifier(ClassifierMixin, BasePromptEstimator):
-    """What every classifier shares: fitting labels, voting and aggregation.
-
-    One call per sample answers a fitted classifier; ``n_predictors`` turns that
-    into k sampled calls whose votes are aggregated, at k times the cost.
-    """
-
     _system_one_capable: ClassVar[bool] = True
 
     def __init__(
@@ -94,7 +79,6 @@ class _BaseClassifier(ClassifierMixin, BasePromptEstimator):
         self.n_predictors = n_predictors
 
     def fit(self, X: Any, y: Any) -> Self:
-        """Derive ``classes_`` from ``y``; few-shot variants also keep examples."""
         self._check_params()
         rows = self._check_targets(y)
         # Everything that can reject the data runs before any state is assigned:
@@ -147,7 +131,6 @@ class _BaseClassifier(ClassifierMixin, BasePromptEstimator):
         return 1 if self.n_predictors is None else self.n_predictors
 
     def _collect_votes(self, X: Any) -> list[list[tuple[str, ...]]]:
-        """The successful votes per sample, empty where every call failed."""
         repeats = self._repeats()
         return self._run_repeated(
             self._prompts(as_texts(X)),
@@ -156,17 +139,9 @@ class _BaseClassifier(ClassifierMixin, BasePromptEstimator):
         )
 
     def _prompts(self, texts: Sequence[str]) -> list[str]:
-        """Render one prompt per sample, before the batch goes out.
-
-        Rendering up front rather than inside each worker lets a task gather
-        what its prompts need — the dynamic classifier's retrieval — for the
-        whole batch at once, and renders it once per sample rather than once
-        per vote.
-        """
         return [self._prompt(**self._prompt_values(text)) for text in texts]
 
     def _collect_probabilities(self, X: Any) -> list[list[float] | None]:
-        """A System One model's per-class probabilities, ``None`` where it failed."""
         texts = as_texts(X)
         requests = [
             (text, self._questions(examples))
@@ -198,14 +173,12 @@ class _BaseClassifier(ClassifierMixin, BasePromptEstimator):
         """Zero-shot classifiers ignore X, which may be ``None``."""
 
     def _demonstrations(self, texts: Sequence[str]) -> list[Sequence[tuple[str, Any]]]:
-        """Which examples to demonstrate the task with, per sample."""
         return [()] * len(texts)
 
     def _check_classes(self, classes: Sequence[str]) -> None:
         """Reject a label set the model cannot be asked about, before fitting."""
 
     def _check_targets(self, y: Any) -> list[Any]:
-        """Validate y and return its labels row by row."""
         raise NotImplementedError
 
     def _schema(self) -> Mapping[str, Any]:
@@ -221,13 +194,10 @@ class _BaseClassifier(ClassifierMixin, BasePromptEstimator):
         raise NotImplementedError
 
     def _read_probabilities(self, answers: Mapping[str, Any]) -> list[float]:
-        """Per-class probabilities, aligned with ``classes_``, from the answers."""
         raise NotImplementedError
 
 
 class _SingleLabelClassifier(_BaseClassifier):
-    """One label per sample, filled with ``default_label`` when a sample fails."""
-
     def __init__(
         self,
         model: str = DEFAULT_CHAT_MODEL,
@@ -258,10 +228,6 @@ class _SingleLabelClassifier(_BaseClassifier):
         self.default_label = default_label
 
     def predict(self, X: Any) -> np.ndarray:
-        """The winning label per sample, or ``default_label`` where none arrived.
-
-        The majority vote, or a System One model's most probable class.
-        """
         self._check_ready()
         if self._system_one() is None:
             labels = [self._decide(votes) for votes in self._collect_votes(X)]
@@ -284,13 +250,11 @@ class _SingleLabelClassifier(_BaseClassifier):
             return self.default_label
         counts = Counter(label for (label,) in votes)
         winning = max(counts.values())
-        # Ties go to the earliest class, which keeps a repeated run reproducible.
         return next(label for label in self.classes_ if counts[label] == winning)
 
     def _most_probable(self, row: Sequence[float] | None) -> str | None:
         if row is None:
             return self.default_label
-        # argmax breaks ties toward the earliest class, as the vote count does.
         return str(self.classes_[int(np.argmax(row))])
 
     def _check_classes(self, classes: Sequence[str]) -> None:
@@ -350,8 +314,6 @@ class _SingleLabelClassifier(_BaseClassifier):
 
 
 class _MultiLabelClassifier(_BaseClassifier):
-    """Zero or more labels per sample, filled with an empty list on failure."""
-
     def __init__(
         self,
         model: str = DEFAULT_CHAT_MODEL,
@@ -410,7 +372,6 @@ class _MultiLabelClassifier(_BaseClassifier):
     def _applicable(self, row: Sequence[float] | None) -> list[str]:
         if row is None:
             return []
-        # The same bar as the vote: strictly more likely than not.
         chosen = sorted(
             (
                 (probability, label)
@@ -422,7 +383,6 @@ class _MultiLabelClassifier(_BaseClassifier):
         return [label for _, label in chosen[: self._label_cap()]]
 
     def _label_cap(self) -> int:
-        """The cap the prompt states and the truncation backstop enforces."""
         return self.max_labels or len(self.classes_)
 
     def _prompt_values(self, text: str) -> dict[str, Any]:
@@ -499,8 +459,6 @@ class _MultiLabelClassifier(_BaseClassifier):
 
 
 class _FewShotMixin(_BaseClassifier):
-    """Carries fitted examples into every prompt as demonstrations."""
-
     def _fit_examples(self, X: Any, rows: Sequence[Any]) -> None:
         self.examples_ = _paired(X, rows)
 
@@ -517,15 +475,11 @@ class _FewShotMixin(_BaseClassifier):
 
 
 class ZeroShotClassifier(_SingleLabelClassifier):
-    """Assign one of the labels seen at ``fit`` to each text, without examples."""
-
     prompt_placeholders: ClassVar[frozenset[str]] = frozenset({"labels", "text"})
     default_prompt_template: ClassVar[str] = ZERO_SHOT_SINGLE_LABEL
 
 
 class FewShotClassifier(_FewShotMixin, _SingleLabelClassifier):
-    """Assign one label per text, demonstrating the task with the training set."""
-
     prompt_placeholders: ClassVar[frozenset[str]] = frozenset(
         {"labels", "text", "examples"}
     )
@@ -533,13 +487,6 @@ class FewShotClassifier(_FewShotMixin, _SingleLabelClassifier):
 
 
 class DynamicFewShotClassifier(_FewShotMixin, _SingleLabelClassifier):
-    """Assign one label per text, demonstrating with the examples nearest to it.
-
-    Every class contributes up to ``n_examples`` of its own training texts —
-    those closest to the sample in embedding space — so the prompt stays small
-    and balanced however large the training set is.
-    """
-
     prompt_placeholders: ClassVar[frozenset[str]] = frozenset(
         {"labels", "text", "examples"}
     )
@@ -599,7 +546,6 @@ class DynamicFewShotClassifier(_FewShotMixin, _SingleLabelClassifier):
         self.indexes_ = _class_indexes(examples, vectors)
 
     def _demonstrations(self, texts: Sequence[str]) -> list[Sequence[tuple[str, Any]]]:
-        """Embed the whole batch once, then retrieve per class for each sample."""
         return [self._nearest(query) for query in self.vectorizer_.transform(texts)]
 
     def _nearest(self, query: np.ndarray) -> list[tuple[str, str]]:
@@ -613,12 +559,6 @@ class DynamicFewShotClassifier(_FewShotMixin, _SingleLabelClassifier):
         return examples
 
     def _default_vectorizer(self) -> Vectorizer:
-        """The chat provider's own embedding model, where it has a default one.
-
-        Connection config carries over: the fit-created vectorizer talks to the
-        same provider as the classifier, so it must authenticate as it does —
-        which also keeps a bundle's declared credentials down to one per key.
-        """
         provider = parse_model(self.model).provider
         model = DEFAULT_EMBEDDING_MODELS.get(provider)
         if model is None:
@@ -641,8 +581,6 @@ class DynamicFewShotClassifier(_FewShotMixin, _SingleLabelClassifier):
 
 
 class MultiLabelZeroShotClassifier(_MultiLabelClassifier):
-    """Assign every applicable label to each text, without examples."""
-
     prompt_placeholders: ClassVar[frozenset[str]] = frozenset(
         {"labels", "text", "max_labels"}
     )
@@ -650,8 +588,6 @@ class MultiLabelZeroShotClassifier(_MultiLabelClassifier):
 
 
 class MultiLabelFewShotClassifier(_FewShotMixin, _MultiLabelClassifier):
-    """Assign every applicable label per text, demonstrated by the training set."""
-
     prompt_placeholders: ClassVar[frozenset[str]] = frozenset(
         {"labels", "text", "max_labels", "examples"}
     )
@@ -659,8 +595,6 @@ class MultiLabelFewShotClassifier(_FewShotMixin, _MultiLabelClassifier):
 
 
 class _ClassIndex(NamedTuple):
-    """One class's demonstration texts and a neighbor index over their vectors."""
-
     texts: tuple[str, ...]
     neighbors: NearestNeighbors
 
@@ -694,7 +628,6 @@ def _paired(X: Any, rows: Sequence[Any]) -> tuple[tuple[str, Any], ...]:
 
 
 def _texts_per_label(examples: Sequence[tuple[str, Any]]) -> dict[str, list[str]]:
-    """Group demonstration texts under every label they carry."""
     texts: dict[str, list[str]] = {}
     for text, labels in examples:
         for label in (labels,) if isinstance(labels, str) else labels:
@@ -703,12 +636,10 @@ def _texts_per_label(examples: Sequence[tuple[str, Any]]) -> dict[str, list[str]
 
 
 def _demonstrated(texts: Sequence[str] | None) -> dict[str, list[str]] | None:
-    """A System One option description: its examples, or none at all."""
     return {"examples": list(texts)} if texts else None
 
 
 def _object_schema(name: str, value: Mapping[str, Any]) -> dict[str, Any]:
-    """A single-property JSON Schema object, in the strictest common dialect."""
     return {
         "type": "object",
         "properties": {name: dict(value)},

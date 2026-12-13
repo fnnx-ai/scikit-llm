@@ -68,8 +68,6 @@ def api_error(
 
 
 class StubClient:
-    """Stands in for ``typesafe_sdk.TypeSafeClient``, recording clients and calls."""
-
     def __init__(self) -> None:
         self.clients: list[dict[str, Any]] = []
         self.requests: list[dict[str, Any]] = []
@@ -159,7 +157,6 @@ def test_score_answers_keep_string_level_keys(stub: StubClient, api_key: str) ->
 
 
 def test_a_question_left_unanswered_raises(stub: StubClient, api_key: str) -> None:
-    """The SDK silently drops answer kinds it does not know."""
     stub.fallback = response({"tone": ANSWERS["tone"]})
 
     with pytest.raises(BackendError, match="urgent"):

@@ -78,8 +78,6 @@ def unsupported(detail: str) -> Any:
 
 
 class StubAnthropic:
-    """Stands in for ``anthropic.Anthropic``, recording clients and requests."""
-
     def __init__(self) -> None:
         self.clients: list[dict[str, Any]] = []
         self.requests: list[dict[str, Any]] = []
@@ -285,7 +283,6 @@ def test_a_deprecated_temperature_is_stripped(
 def test_thinking_suppresses_the_temperature_default_without_poisoning_the_model(
     stub: StubAnthropic, api_key: str
 ) -> None:
-    """The API rejects temperature *with thinking* — a caller state, not a model one."""
     backend = AnthropicBackend()
 
     backend.chat("claude-opus-5", PROMPT, params={"thinking": {"type": "enabled"}})
@@ -302,7 +299,6 @@ def test_thinking_suppresses_the_temperature_default_without_poisoning_the_model
 def test_only_the_provider_can_retract_an_injected_default(
     stub: StubAnthropic, api_key: str
 ) -> None:
-    """A non-API error that happens to name a param must not disarm determinism."""
     stub.answers = [RuntimeError("temperature is not supported by this proxy")]
     backend = AnthropicBackend()
 

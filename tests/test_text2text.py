@@ -22,7 +22,6 @@ REVIEWS = [
 
 
 def answer_per_sample(answers: Mapping[str, Any]) -> Callable[[FakeCall], Any]:
-    """Answer each sample by the text its prompt quotes, whatever order they arrive in."""
 
     def answer(call: FakeCall) -> Any:
         return next(value for text, value in answers.items() if text in call.prompt)
@@ -38,9 +37,6 @@ def summarizer(fake_backend: FakeBackend) -> Summarizer:
 @pytest.fixture
 def translator(fake_backend: FakeBackend) -> Translator:
     return Translator(model=FAKE_MODEL, output_language="German", verbose=0)
-
-
-# --- summarization -----------------------------------------------------------
 
 
 def test_every_text_is_summarized_in_one_request(
@@ -95,9 +91,6 @@ def test_a_focus_must_be_a_string(fake_backend: FakeBackend) -> None:
         Summarizer(model=FAKE_MODEL, focus=["battery life"]).transform(REVIEWS[:1])  # type: ignore[arg-type]
 
 
-# --- translation -------------------------------------------------------------
-
-
 def test_one_request_carries_the_output_language_and_the_sample(
     fake_backend: FakeBackend, translator: Translator
 ) -> None:
@@ -123,9 +116,6 @@ def test_an_output_language_naming_nothing_is_rejected(
 def test_the_output_language_must_be_a_string(fake_backend: FakeBackend) -> None:
     with pytest.raises(TypeError, match="output_language"):
         Translator(model=FAKE_MODEL, output_language=None).transform(["Good morning"])  # type: ignore[arg-type]
-
-
-# --- failures ----------------------------------------------------------------
 
 
 def test_a_failed_sample_is_filled_with_an_empty_string(
@@ -160,14 +150,10 @@ def test_the_raise_policy_aborts_the_batch(
         translator.transform(["Good morning"])
 
 
-# --- prompts and sklearn compliance ------------------------------------------
-
-
 @pytest.mark.parametrize("transformer", [Summarizer, Translator])
 def test_default_templates_match_their_documented_placeholders(
     transformer: type[Any],
 ) -> None:
-    """A default template is exactly what an override is held to."""
     transformer._check_prompt_template(transformer.default_prompt_template)
 
 
@@ -186,7 +172,6 @@ def test_an_invalid_prompt_template_names_the_placeholders(
 
 @pytest.mark.parametrize("transformer", [Summarizer, Translator])
 def test_the_transformers_have_no_predict_alias(transformer: type[Any]) -> None:
-    """v1 aliased predict to transform on transformers; v2 does not."""
     assert not hasattr(transformer, "predict")
 
 

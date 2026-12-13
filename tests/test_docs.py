@@ -1,11 +1,4 @@
-"""Keep README.md and the docs site honest about the code they document.
-
-Documentation rots silently: a renamed parameter or a dropped export leaves the
-examples looking plausible and failing only for a reader. So every name and
-keyword the docs show is resolved against the live package here — with the one
-exception marked in the source, the v1 snippets in the migration guide, which
-document code that is deliberately gone.
-"""
+"""Keep README.md and the docs site honest about the code they document."""
 
 from __future__ import annotations
 
@@ -24,12 +17,8 @@ DOCS_PAGES = sorted((ROOT / "docs" / "src" / "app").rglob("page.md"))
 MIGRATION = ROOT / "docs" / "src" / "app" / "docs" / "migrating-from-v1" / "page.md"
 DOCUMENTS = [README, *DOCS_PAGES]
 
-#: The distributions whose names the docs are checked against: scikit-llm's own
-#: and its serialization format's. Illustrative sklearn/pydantic imports are the
-#: reader's problem, not ours.
 CHECKED_ROOTS = ("skllm", "fnnx")
 
-#: The first line marking a code block as v1 archaeology, exempt from checking.
 V1_MARKER = "# v1"
 
 _PYTHON_BLOCK = re.compile(r"^```python\n(.*?)^```", re.DOTALL | re.MULTILINE)
@@ -47,11 +36,7 @@ def python_blocks(document: Path) -> list[str]:
 
 
 def documented_paths(text: str) -> list[str]:
-    """The dotted skllm names a passage claims exist, from its inline code.
-
-    Fenced blocks go first: their backticks would otherwise pair with inline
-    ones and turn prose (a ``skllm.fnnx.ai`` link) into a claimed name.
-    """
+    """The dotted skllm names a passage claims exist, from its inline code."""
     return [
         path
         for span in _BACKTICKED.findall(_FENCED_BLOCK.sub("", text))
@@ -60,7 +45,6 @@ def documented_paths(text: str) -> list[str]:
 
 
 def resolve(dotted: str) -> Any:
-    """The object a dotted path names, importing the longest module prefix."""
     parts = dotted.split(".")
     for depth in range(len(parts), 0, -1):
         try:
@@ -74,7 +58,6 @@ def resolve(dotted: str) -> Any:
 
 
 def bound_names(tree: ast.Module) -> dict[str, Any]:
-    """What the block's imports of the checked packages bind, resolved."""
     bound: dict[str, Any] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
@@ -95,7 +78,6 @@ def bound_names(tree: ast.Module) -> dict[str, Any]:
 
 
 def called_object(func: ast.expr, bound: dict[str, Any]) -> Any:
-    """The documented object a call targets, or None when it is someone else's."""
     if isinstance(func, ast.Name):
         return bound.get(func.id)
     if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
@@ -175,14 +157,12 @@ def test_inline_code_is_not_paired_across_fenced_blocks() -> None:
 
 
 def test_migration_targets_exist() -> None:
-    """Every v2 replacement the guide points at resolves."""
     for row in _mapping_rows():
         for path in documented_paths(row[1]):
             resolve(path)
 
 
 def test_migration_does_not_claim_a_living_name_is_gone() -> None:
-    """Nothing in the v1 column survived — otherwise the guide is misleading."""
     for row in _mapping_rows():
         for path in documented_paths(row[0]):
             with pytest.raises((ImportError, AttributeError)):
@@ -190,7 +170,6 @@ def test_migration_does_not_claim_a_living_name_is_gone() -> None:
 
 
 def _mapping_rows() -> list[list[str]]:
-    """The v1 → v2 rows of the migration tables, cells left as written."""
     rows = []
     for line in MIGRATION.read_text().splitlines():
         line = line.strip()

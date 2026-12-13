@@ -1,10 +1,4 @@
-"""Schema-driven extraction of one structured record per text.
-
-The schema is the contract on both sides: it constrains the answer through the
-provider's structured-output mode, and every answer is validated against it
-before it is handed back. A result is therefore a record that fits the schema or
-a reported sample failure — never a half-filled dict.
-"""
+"""Schema-driven extraction of one structured record per text."""
 
 from __future__ import annotations
 
@@ -74,7 +68,6 @@ class StructuredExtractor(TransformerMixin, StatelessMixin, BasePromptEstimator)
         self.schema = schema
 
     def transform(self, X: Any) -> list[dict[str, Any] | None]:
-        """Extract one record per text, ``None`` where the sample failed."""
         self._check_ready()
         prompts = [self._prompt(text=text) for text in as_texts(X)]
         records: list[dict[str, Any] | None] = self._run_batch(
@@ -114,7 +107,6 @@ class StructuredExtractor(TransformerMixin, StatelessMixin, BasePromptEstimator)
         return answer
 
     def _json_schema(self) -> dict[str, Any]:
-        """The extraction schema as a JSON Schema object, model class compiled."""
         schema = _as_json_schema(self.schema)
         if not isinstance(schema, Mapping):
             raise TypeError(

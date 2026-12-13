@@ -23,7 +23,6 @@ CLASSES = ["ham", "spam"]
 
 
 def members(*model_ids: str, **params: Any) -> list[ZeroShotClassifier]:
-    """A panel telling itself apart by model id, so scripts can answer per member."""
     return [
         ZeroShotClassifier(model=f"fake::{model_id}", verbose=0, **params)
         for model_id in model_ids
@@ -51,14 +50,10 @@ def voting(
 
 @pytest.fixture
 def panel(fake_backend: FakeBackend) -> ConsensusClassifier:
-    """Three members: 2-1 for spam on the first text, 1-1 (one abstains) on the second."""
     fake_backend.structured_script = voting(
         {"a": ["spam", "spam"], "b": ["spam", "ham"], "c": ["ham", None]}
     )
     return ConsensusClassifier(members("a", "b", "c"), verbose=0).fit(None, CLASSES)
-
-
-# --- voting ------------------------------------------------------------------
 
 
 def test_the_majority_label_wins(panel: ConsensusClassifier) -> None:
@@ -71,10 +66,7 @@ def test_the_majority_label_wins(panel: ConsensusClassifier) -> None:
 def test_a_tie_goes_to_the_earliest_listed_voting_member(
     panel: ConsensusClassifier,
 ) -> None:
-    """The second text splits 1-1 between members a (spam) and b (ham); c abstains.
-
-    ``ham`` sorts first, so a tie broken by class order would answer otherwise.
-    """
+    """The second text splits 1-1 between members a (spam) and b (ham); c abstains."""
     with pytest.warns(UserWarning):
         predictions = panel.predict(TEXTS)
 
@@ -86,7 +78,6 @@ def test_probabilities_are_the_vote_fractions(panel: ConsensusClassifier) -> Non
         probabilities = panel.predict_proba(TEXTS)
 
     assert probabilities[0].tolist() == pytest.approx([1 / 3, 2 / 3])
-    # Normalized over the two members that voted, not over all three.
     assert probabilities[1].tolist() == [0.5, 0.5]
 
 
@@ -123,9 +114,6 @@ def test_predictions_keep_the_input_order(fake_backend: FakeBackend) -> None:
     assert list(ensemble.predict(list(reversed(TEXTS)))) == ["ham", "spam"]
 
 
-# --- weights -----------------------------------------------------------------
-
-
 def test_weights_scale_the_votes(fake_backend: FakeBackend) -> None:
     fake_backend.structured_script = voting(
         {"a": ["ham", "ham"], "b": ["spam", "spam"]}
@@ -158,7 +146,6 @@ def test_weighted_probabilities_ignore_the_weight_of_an_abstaining_member(
 def test_weights_that_tie_only_approximately_still_go_to_member_order(
     fake_backend: FakeBackend,
 ) -> None:
-    """0.1 + 0.2 != 0.3 in floats, but a panel weighted that way is tied."""
     fake_backend.structured_script = voting(
         {"a": ["ham"], "b": ["spam"], "c": ["spam"]}
     )
@@ -180,9 +167,6 @@ def test_equal_weights_leave_the_tie_break_to_member_order(
     )
 
     assert list(ensemble.predict(TEXTS)) == ["spam", "ham"]
-
-
-# --- failures ----------------------------------------------------------------
 
 
 def test_a_sample_no_member_voted_for_is_filled_and_reported(
@@ -231,7 +215,6 @@ def test_probabilities_of_a_sample_without_votes_are_zeros(
 
 
 def test_a_member_that_raises_aborts_the_batch(fake_backend: FakeBackend) -> None:
-    """A member's own error policy decides what its failures do."""
     fake_backend.structured_script = voting(
         {"a": ["spam", "spam"], "b": ["spam", None]}
     )
@@ -246,7 +229,6 @@ def test_a_member_that_raises_aborts_the_batch(fake_backend: FakeBackend) -> Non
 def test_an_aborted_batch_reports_what_the_panel_spent(
     fake_backend: FakeBackend,
 ) -> None:
-    """An abort must not leave the previous operation's report standing."""
     fake_backend.structured_script = voting({"a": ["spam", None]})
     member = members("a", max_concurrency=1)[0]
     ensemble = ConsensusClassifier([member], verbose=0).fit(None, CLASSES)
@@ -275,9 +257,6 @@ def test_the_ensemble_raise_policy_aborts_a_sample_without_votes(
 
     with pytest.warns(UserWarning), pytest.raises(RuntimeError, match="got no vote"):
         ensemble.predict(TEXTS)
-
-
-# --- fitting -----------------------------------------------------------------
 
 
 def test_fit_leaves_the_constructor_members_unfitted(fake_backend: FakeBackend) -> None:
@@ -331,9 +310,6 @@ def test_members_are_fitted_on_the_same_data(fake_backend: FakeBackend) -> None:
     )
 
 
-# --- validation --------------------------------------------------------------
-
-
 def test_an_empty_panel_is_rejected() -> None:
     with pytest.raises(ValueError, match="at least one classifier"):
         ConsensusClassifier([]).fit(None, CLASSES)
@@ -377,9 +353,6 @@ def test_an_invalid_error_policy_is_rejected() -> None:
         ConsensusClassifier(members("a"), on_error="ignore").fit(None, CLASSES)
 
 
-# --- reporting ---------------------------------------------------------------
-
-
 def test_usage_adds_up_what_the_members_spent(fake_backend: FakeBackend) -> None:
     fake_backend.structured_script = voting(
         {"a": ["spam", "ham"], "b": ["ham", "spam"]}
@@ -412,7 +385,6 @@ def test_requirements_cover_every_member(fake_backend: FakeBackend) -> None:
         Requirement("fake", "team_b"),
         Requirement("openai", None),
     )
-    # Fitting adds the clones, which need exactly the same credentials.
     assert ensemble.fit(None, CLASSES).llm_requirements() == (
         Requirement("fake", "team_a"),
         Requirement("fake", "team_b"),
@@ -420,11 +392,7 @@ def test_requirements_cover_every_member(fake_backend: FakeBackend) -> None:
     )
 
 
-# --- aliases -----------------------------------------------------------------
-
-
 def aliased(*aliases: str, **params: Any) -> list[ZeroShotClassifier]:
-    """A panel whose members are told apart by both model id and alias."""
     return [
         ZeroShotClassifier(model=f"fake::{alias}", alias=alias, verbose=0, **params)
         for alias in aliases
@@ -432,7 +400,6 @@ def aliased(*aliases: str, **params: Any) -> list[ZeroShotClassifier]:
 
 
 def test_each_member_authenticates_by_its_own_alias(fake_backend: FakeBackend) -> None:
-    """Same provider, different keys — what per-provider resolution cannot express."""
     fake_backend.structured_script = voting({"fast": ["spam"], "careful": ["spam"]})
     ensemble = ConsensusClassifier(aliased("fast", "careful"), verbose=0).fit(
         None, CLASSES
@@ -465,9 +432,6 @@ def test_an_override_reaches_only_the_member_it_names(
         "fast": 0.2,
         "careful": 0.9,
     }
-
-
-# --- sklearn compliance ------------------------------------------------------
 
 
 def test_params_survive_a_clone(fake_backend: FakeBackend) -> None:

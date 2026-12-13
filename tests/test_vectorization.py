@@ -88,13 +88,9 @@ def test_an_empty_batch_issues_no_requests(
     assert vectorizer.usage_.total == before
 
 
-# --- error behavior ----------------------------------------------------------
-
-
 def test_a_failed_batch_raises_under_the_fill_policy(
     fake_backend: FakeBackend, vectorizer: Vectorizer
 ) -> None:
-    """A zero-vector fill would poison every model downstream, silently."""
     fake_backend.embedding_script = RuntimeError("the provider rejected the request")
 
     assert vectorizer.on_error == "fill"
@@ -136,9 +132,6 @@ def test_invalid_batch_sizes_are_rejected(
 ) -> None:
     with pytest.raises(ValueError, match="batch_size"):
         Vectorizer(model=FAKE_MODEL, batch_size=value).transform(["a"])
-
-
-# --- sklearn compliance ------------------------------------------------------
 
 
 def test_the_default_model_is_the_openai_embedding_model() -> None:

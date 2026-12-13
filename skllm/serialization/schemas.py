@@ -1,17 +1,4 @@
-"""What a bundle declares it takes in and hands back.
-
-Typing is edge-based and uniform: the step that sees the input decides the input
-schema, the step that produces the answer decides the output schema, and a bare
-estimator is the degenerate case where both are the same object. Each edge is
-typed from what it actually is — a skllm estimator by task and fitted state, a
-foreign sklearn step by convention, a permissive array only where neither says
-anything.
-
-The derived *kinds* travel in the bundle next to the schemas, so the loader
-turning JSON answers back into sklearn types reads the same derivation the
-manifest published — which is also why the conversions live here, beside the
-schemas they have to agree with.
-"""
+"""What a bundle declares it takes in and hands back."""
 
 from __future__ import annotations
 
@@ -54,19 +41,16 @@ _ANY_ARRAY: dict[str, Any] = {"type": "array"}
 
 
 def edges(obj: Any) -> tuple[Any, Any]:
-    """The steps that see a model's input and produce its answer."""
     return _entry(obj), _exit(obj)
 
 
 def entry_kind(step: Any) -> str:
-    """What the entry step consumes: ``texts``, ``cluster_ids`` or ``unknown``."""
     if isinstance(step, ClusterLabeler):
         return "cluster_ids"
     return "texts" if isinstance(step, BaseLLMEstimator) else "unknown"
 
 
 def exit_kind(step: Any) -> str:
-    """The shape of the answer the exit step produces."""
     if isinstance(step, _MultiLabelClassifier):
         return "label_lists"
     # Guarded: these read sklearn tags, which a pipeline's bare "passthrough"
@@ -91,7 +75,6 @@ def exit_kind(step: Any) -> str:
 
 
 def task_tag(step: Any) -> str:
-    """The task a bundle is published under, from what its exit step does."""
     kind = exit_kind(step)
     if kind == "texts":
         return "tagging" if isinstance(step, NER) else "text2text"
@@ -107,7 +90,6 @@ def input_schema(kind: str) -> dict[str, Any]:
 
 
 def output_schema(kind: str, step: Any) -> dict[str, Any]:
-    """The answer schema for one exit step, as precise as the step allows."""
     if kind == "labels":
         return _array_of(_nullable(_enum(_labels(step))))
     if kind == "label_lists":
@@ -126,11 +108,6 @@ def output_schema(kind: str, step: Any) -> dict[str, Any]:
 
 
 def encode_input(kind: str, X: Any) -> list[Any]:
-    """A batch as the JSON array the bundle's input channel declares.
-
-    Validation is the estimators' own, so a batch rejected at the bundle's edge
-    is rejected in the same words the live object would have used.
-    """
     if kind == "texts":
         return as_texts(X)
     if kind == "cluster_ids":
@@ -139,7 +116,6 @@ def encode_input(kind: str, X: Any) -> list[Any]:
 
 
 def decode_output(kind: str, values: Sequence[Any]) -> Any:
-    """A JSON answer as the container the live object would have returned."""
     return _DECODERS.get(kind, list)(values)
 
 
@@ -189,7 +165,6 @@ def _exit(obj: Any) -> Any:
 
 
 def _steps(obj: Any) -> list[Any]:
-    """The ordered inner estimators of a composite; empty for anything else."""
     steps = getattr(obj, "steps", None)
     return [step for _, step in steps] if steps else []
 
@@ -212,12 +187,10 @@ def _labels(step: Any) -> list[Any]:
 
 
 def _scalar(value: Any) -> Any:
-    """A numpy label as the plain Python value a JSON schema can carry."""
     return value.item() if getattr(value, "ndim", None) == 0 else value
 
 
 def _enum(values: list[Any]) -> dict[str, Any]:
-    """An enum over known values, staying permissive when there are none to name."""
     if not values:
         return {}
     types = {_json_type(value) for value in values}
@@ -236,7 +209,6 @@ def _json_type(value: Any) -> str | None:
 
 
 def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
-    """Allow the null a filled sample serializes to."""
     return {"anyOf": [schema, {"type": "null"}]}
 
 

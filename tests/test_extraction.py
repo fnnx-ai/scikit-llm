@@ -43,9 +43,6 @@ def extractor(fake_backend: FakeBackend) -> StructuredExtractor:
     return StructuredExtractor(model=FAKE_MODEL, schema=SCHEMA, verbose=0)
 
 
-# --- extraction --------------------------------------------------------------
-
-
 def test_each_text_is_extracted_into_a_record(
     fake_backend: FakeBackend, extractor: StructuredExtractor
 ) -> None:
@@ -62,7 +59,6 @@ def test_each_text_is_extracted_into_a_record(
 def test_the_schema_constrains_the_request(
     fake_backend: FakeBackend, extractor: StructuredExtractor
 ) -> None:
-    """The answer is asked for through structured outputs, not parsed out of prose."""
     fake_backend.structured_script = RECORD
 
     extractor.transform([TEXT])
@@ -79,9 +75,6 @@ def test_the_prompt_carries_the_text_sample(
     extractor.transform([TEXT])
 
     assert TEXT in fake_backend.prompts[0]
-
-
-# --- schema validation -------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -164,9 +157,6 @@ def test_the_raise_policy_aborts_the_batch(
         extractor.transform([TEXT])
 
 
-# --- pydantic model classes --------------------------------------------------
-
-
 def test_a_model_class_is_compiled_into_the_request(
     fake_backend: FakeBackend,
 ) -> None:
@@ -209,7 +199,6 @@ def test_a_model_class_survives_get_params_and_clone() -> None:
 def test_pickling_normalizes_a_model_class_to_its_schema(
     fake_backend: FakeBackend,
 ) -> None:
-    """A restored estimator needs neither the model class nor pydantic."""
     fake_backend.structured_script = RECORD
     extractor = StructuredExtractor(
         model=FAKE_MODEL, schema=Person, api_key="sk-secret", verbose=0
@@ -230,9 +219,6 @@ def test_pickling_leaves_a_schema_dict_alone(fake_backend: FakeBackend) -> None:
     )
 
     assert restored.schema == SCHEMA
-
-
-# --- param validation --------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -290,9 +276,6 @@ def test_an_invalid_prompt_template_names_the_placeholders(
     message = str(excinfo.value)
     assert "missing ['text']" in message
     assert "unknown ['fields']" in message
-
-
-# --- sklearn compliance ------------------------------------------------------
 
 
 def test_the_extractor_is_stateless(

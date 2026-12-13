@@ -1,10 +1,4 @@
-"""Named entity recognition with inline-tagged output.
-
-An answer is the input text with entity mentions wrapped in XML tags, which
-makes what counts as a good answer simple to state: stripping the tags must give
-the input back. Every rewrite is realigned onto its source text so that holds by
-construction, and one that changed more than whitespace is a sample failure.
-"""
+"""Named entity recognition with inline-tagged output."""
 
 from __future__ import annotations
 
@@ -98,7 +92,6 @@ class NER(TransformerMixin, StatelessMixin, BasePromptEstimator):
         self.entities = entities
 
     def transform(self, X: Any) -> np.ndarray:
-        """Tag every text, returning one string per sample in input order."""
         self._check_ready()
         texts = as_texts(X)
         # Not _run_batch: a failed sample fills with its own input text, which
@@ -123,7 +116,6 @@ class NER(TransformerMixin, StatelessMixin, BasePromptEstimator):
         return _realign(text, _pieces(rewrite, _by_tag_name(entities)))
 
     def _entity_schema(self) -> Mapping[str, str]:
-        """The validated ``label -> description`` schema the tags are named after."""
         entities = self.entities
         if not isinstance(entities, Mapping) or not entities:
             raise ValueError(
@@ -151,11 +143,7 @@ class NER(TransformerMixin, StatelessMixin, BasePromptEstimator):
 
 
 def render_tagged_html(texts: Any, entities: Mapping[str, str]) -> str:
-    """Highlight the entities in tagged texts, above a legend of what each means.
-
-    The result is HTML that a notebook displays inline and every other caller
-    can treat as the string it is.
-    """
+    """Highlight the entities in tagged texts, above a legend of what each means."""
     colors = {
         label: _PALETTE[position % len(_PALETTE)]
         for position, label in enumerate(entities)
@@ -172,8 +160,6 @@ def render_tagged_html(texts: Any, entities: Mapping[str, str]) -> str:
 
 
 class _Html(str):
-    """HTML that a notebook renders instead of printing."""
-
     def _repr_html_(self) -> str:
         return str(self)
 
@@ -208,7 +194,6 @@ def _badge(text: str, *, title: str, color: str, label: str = "") -> str:
 
 
 def _by_tag_name(entities: Mapping[str, str]) -> dict[str, str]:
-    """The labels keyed by the lowercased tag name a rewrite may spell them with."""
     return {label.lower(): label for label in entities}
 
 
@@ -269,5 +254,4 @@ def _realign(source: str, pieces: Sequence[_Piece]) -> str:
 
 
 def _dense(text: str) -> str:
-    """A text stripped of the whitespace a rewrite is allowed to disagree on."""
     return "".join(text.split())

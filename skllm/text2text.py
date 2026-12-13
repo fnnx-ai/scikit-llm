@@ -1,9 +1,4 @@
-"""Summarization and translation transformers.
-
-Both answer with free text rather than a constrained value, so there is nothing
-to validate an answer against: a sample fails only when its request does, and
-fills with the empty string.
-"""
+"""Summarization and translation transformers."""
 
 from __future__ import annotations
 
@@ -31,10 +26,7 @@ DEFAULT_OUTPUT_LANGUAGE = "English"
 
 
 class _BaseText2Text(TransformerMixin, StatelessMixin, BasePromptEstimator):
-    """One chat answer per text, in input order, empty where none arrived."""
-
     def transform(self, X: Any) -> np.ndarray:
-        """Answer every text, returning one string per sample."""
         self._check_ready()
         prompts = [self._prompt(**self._prompt_values(text)) for text in as_texts(X)]
         answers = self._run_batch(prompts, self._answer, fill=str)
@@ -50,12 +42,6 @@ class _BaseText2Text(TransformerMixin, StatelessMixin, BasePromptEstimator):
 
 
 class Summarizer(_BaseText2Text):
-    """Summarize each text in at most ``max_words`` words.
-
-    A ``focus`` steers the summary towards one concept where the text covers it,
-    and is ignored where it does not.
-    """
-
     prompt_placeholders: ClassVar[frozenset[str]] = frozenset(
         {"text", "max_words", "focus"}
     )
@@ -107,8 +93,6 @@ class Summarizer(_BaseText2Text):
 
 
 class Translator(_BaseText2Text):
-    """Translate each text into ``output_language``, leaving it be if already there."""
-
     prompt_placeholders: ClassVar[frozenset[str]] = frozenset(
         {"text", "output_language"}
     )

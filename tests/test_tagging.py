@@ -33,9 +33,6 @@ def tagger(fake_backend: FakeBackend) -> NER:
     return NER(model=FAKE_MODEL, entities=ENTITIES, verbose=0)
 
 
-# --- the tagging invariant ---------------------------------------------------
-
-
 def test_entities_are_wrapped_in_tags_named_after_their_label(
     fake_backend: FakeBackend, tagger: NER
 ) -> None:
@@ -59,7 +56,6 @@ def test_entities_are_wrapped_in_tags_named_after_their_label(
 def test_a_rewrite_is_realigned_onto_the_source_text(
     rewrite: str, fake_backend: FakeBackend, tagger: NER
 ) -> None:
-    """Whitespace is the only disagreement a rewrite is allowed."""
     fake_backend.chat_script = rewrite
 
     tagged = tagger.transform([TEXT])
@@ -71,7 +67,6 @@ def test_a_rewrite_is_realigned_onto_the_source_text(
 def test_the_spacing_of_the_source_survives_verbatim(
     fake_backend: FakeBackend, tagger: NER
 ) -> None:
-    """Only the source's own whitespace ends up in the output, wherever it sits."""
     source = "  Tim   Cook\n\tleads Apple.  "
     fake_backend.chat_script = TAGGED
 
@@ -84,7 +79,6 @@ def test_the_spacing_of_the_source_survives_verbatim(
 def test_nested_tags_cannot_be_reconciled(
     fake_backend: FakeBackend, tagger: NER
 ) -> None:
-    """Spans are flat, so the inner tags stay literal text and fail the sample."""
     fake_backend.chat_script = "<PER>Tim <ORG>Cook</ORG></PER> leads Apple."
 
     with pytest.warns(UserWarning, match="1 of 1 samples"):
@@ -120,14 +114,10 @@ def test_a_span_holding_no_text_is_dropped(
 def test_angle_brackets_of_the_source_are_not_read_as_tags(
     fake_backend: FakeBackend, tagger: NER
 ) -> None:
-    """Only the fitted entity labels name a tag, so other markup survives."""
     source = "Wrap it in <b> to embolden it."
     fake_backend.chat_script = source
 
     assert list(tagger.transform([source])) == [source]
-
-
-# --- reconciliation failures -------------------------------------------------
 
 
 def test_a_rewrite_that_changed_the_text_fills_with_the_untagged_original(
@@ -146,7 +136,6 @@ def test_a_rewrite_that_changed_the_text_fills_with_the_untagged_original(
 def test_a_tag_outside_the_entity_schema_fails_the_sample(
     fake_backend: FakeBackend, tagger: NER
 ) -> None:
-    """An unasked-for tag is left in the text rather than quietly deleted."""
     fake_backend.chat_script = "<MISC>Tim Cook</MISC> leads Apple."
 
     with pytest.warns(UserWarning, match="1 of 1 samples"):
@@ -194,9 +183,6 @@ def test_the_raise_policy_aborts_the_batch(
 
     with pytest.raises(Exception, match="does not reproduce the text sample"):
         tagger.transform([TEXT])
-
-
-# --- prompts and params ------------------------------------------------------
 
 
 def test_the_prompt_lists_every_entity_with_its_description(
@@ -256,14 +242,10 @@ def test_an_entity_without_a_description_is_rejected(
 
 
 def test_labels_differing_only_in_case_are_rejected(fake_backend: FakeBackend) -> None:
-    """Tag names are matched case-insensitively, so such a pair is ambiguous."""
     with pytest.raises(ValueError, match="differ only in case"):
         NER(
             model=FAKE_MODEL, entities={"PER": "a person", "per": "a persona"}
         ).transform([TEXT])
-
-
-# --- sklearn compliance ------------------------------------------------------
 
 
 def test_the_tagger_is_stateless(fake_backend: FakeBackend, tagger: NER) -> None:
@@ -293,7 +275,6 @@ def test_params_survive_a_clone() -> None:
 
 
 def test_the_tagger_has_no_predict_alias() -> None:
-    """v1 aliased predict to transform on taggers; v2 does not."""
     assert not hasattr(NER, "predict")
 
 
@@ -323,9 +304,6 @@ def test_an_empty_batch_issues_no_requests(
     assert tagger.usage_.total == before
 
 
-# --- rendering ---------------------------------------------------------------
-
-
 def test_rendering_highlights_each_entity_and_explains_the_labels() -> None:
     rendered = render_tagged_html([TAGGED], ENTITIES)
 
@@ -350,7 +328,6 @@ def test_rendering_escapes_the_text_it_highlights() -> None:
 
 
 def test_rendering_is_deterministic() -> None:
-    """v1 picked colors at random, so no two renders of a text ever matched."""
     assert render_tagged_html([TAGGED], ENTITIES) == render_tagged_html(
         [TAGGED], ENTITIES
     )

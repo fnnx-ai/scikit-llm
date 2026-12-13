@@ -25,7 +25,6 @@ REVIEWS = [
 
 
 def score_per_sample(scores: Mapping[str, Any]) -> Callable[[FakeCall], Any]:
-    """Answer each sample by the text its prompt quotes, in whatever order they arrive."""
 
     def answer(call: FakeCall) -> Any:
         return next(value for text, value in scores.items() if text in call.prompt)
@@ -36,9 +35,6 @@ def score_per_sample(scores: Mapping[str, Any]) -> Callable[[FakeCall], Any]:
 @pytest.fixture
 def scorer(fake_backend: FakeBackend) -> RubricScorer:
     return RubricScorer(model=FAKE_MODEL, rubric=RUBRIC, verbose=0)
-
-
-# --- scoring -----------------------------------------------------------------
 
 
 def test_every_text_is_scored_in_one_structured_request(
@@ -58,7 +54,6 @@ def test_every_text_is_scored_in_one_structured_request(
 def test_the_answer_is_constrained_to_a_number(
     fake_backend: FakeBackend, scorer: RubricScorer
 ) -> None:
-    """The score is asked for through structured outputs, not parsed out of prose."""
     fake_backend.structured_script = {"score": 7}
 
     scorer.predict(REVIEWS[:1])
@@ -113,9 +108,6 @@ def test_the_prompt_states_the_rubric_the_scale_and_the_sample(
     assert RUBRIC in prompt
     assert REVIEWS[0] in prompt
     assert "from 1 to 5" in prompt
-
-
-# --- failures ----------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -174,9 +166,6 @@ def test_the_raise_policy_aborts_the_batch(
         scorer.predict(REVIEWS[:1])
 
 
-# --- parameters --------------------------------------------------------------
-
-
 @pytest.mark.parametrize("value", [None, "", "   "])
 def test_a_rubric_is_required(value: Any, fake_backend: FakeBackend) -> None:
     with pytest.raises(ValueError, match="rubric"):
@@ -207,11 +196,7 @@ def test_a_scale_that_bounds_nothing_is_rejected(
         RubricScorer(model=FAKE_MODEL, rubric=RUBRIC, scale=value).predict(REVIEWS[:1])
 
 
-# --- prompts and sklearn compliance ------------------------------------------
-
-
 def test_the_default_template_matches_its_documented_placeholders() -> None:
-    """A default template is exactly what an override is held to."""
     RubricScorer._check_prompt_template(RubricScorer.default_prompt_template)
 
 

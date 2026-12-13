@@ -35,8 +35,6 @@ FAKE_MODEL = "fake::m"
 
 
 class ToyClassifier(ClassifierMixin, BasePromptEstimator):
-    """A stateful, prompted estimator standing in for the task classifiers."""
-
     prompt_placeholders = frozenset({"labels", "text"})
     default_prompt_template = "Pick one of {labels} for: {text}"
 
@@ -85,8 +83,6 @@ class ToyClassifier(ClassifierMixin, BasePromptEstimator):
 
 
 class ToyRewriter(TransformerMixin, StatelessMixin, BasePromptEstimator):
-    """A stateless, prompted transformer standing in for the text2text tasks."""
-
     prompt_placeholders = frozenset({"text"})
     default_prompt_template = "Rewrite: {text}"
 
@@ -100,8 +96,6 @@ class ToyRewriter(TransformerMixin, StatelessMixin, BasePromptEstimator):
 
 
 class ToyVectorizer(TransformerMixin, StatelessMixin, BaseLLMEstimator):
-    """A stateless embedding transformer, for the nesting and embedding paths."""
-
     def __init__(
         self,
         model: str = DEFAULT_EMBEDDING_MODEL,
@@ -135,8 +129,6 @@ class ToyVectorizer(TransformerMixin, StatelessMixin, BaseLLMEstimator):
 
 
 class ToyRetriever(BaseLLMEstimator):
-    """Builds a component at fit, like the dynamic few-shot classifier does."""
-
     def __init__(
         self,
         model: str = FAKE_MODEL,
@@ -169,15 +161,11 @@ class ToyRetriever(BaseLLMEstimator):
 
 
 class ToyFitOnlyEstimator(ToyRetriever):
-    """Calls its LLM only at fit, so it declares no serving-time credential."""
-
     def _own_requirements(self) -> tuple[Requirement, ...]:
         return ()
 
 
 class ToyNamer(BaseLLMEstimator):
-    """Names its inputs at fit, like the cluster labeler: a batch before any state."""
-
     def fit(self, X: Any, y: Any = None) -> ToyNamer:
         self._check_params()
         names = self._run_batch(as_texts(X), self._name, fill=str)
@@ -197,11 +185,7 @@ def classifier(fake_backend: FakeBackend) -> ToyClassifier:
 
 
 def answer_with_the_input(call: FakeCall) -> str:
-    """Echo the sample back, which the toy prompt puts after the last colon."""
     return call.prompt.rsplit(": ", 1)[-1]
-
-
-# --- sklearn compliance ------------------------------------------------------
 
 
 def test_params_survive_clone_and_set_params() -> None:
@@ -288,13 +272,8 @@ def test_estimators_work_inside_a_pipeline(fake_backend: FakeBackend) -> None:
     assert pipeline.named_steps["classify"].classes_ == ["negative", "positive"]
 
 
-# --- input handling ----------------------------------------------------------
-
-
 def test_supported_text_containers() -> None:
     class Series:
-        """A pandas Series is duck-typed: only tolist() and ndim are used."""
-
         ndim = 1
 
         def tolist(self) -> list[str]:
@@ -340,9 +319,6 @@ def test_empty_batch_issues_no_requests(classifier: ToyClassifier) -> None:
     assert classifier.usage_.last == UsageRecord()
     assert classifier.usage_.total == before
     assert classifier.errors_ == ()
-
-
-# --- param validation --------------------------------------------------------
 
 
 def test_unknown_provider_is_reported_at_fit() -> None:
@@ -438,9 +414,6 @@ def test_params_are_validated_on_a_stateless_first_use(
         ToyRewriter(model=FAKE_MODEL, on_error="ignore").transform(["a text"])
 
 
-# --- the request path --------------------------------------------------------
-
-
 def test_default_models_follow_the_spec() -> None:
     assert DEFAULT_CHAT_MODEL == "openai::gpt-5.6-sol"
     assert BaseLLMEstimator().model == DEFAULT_CHAT_MODEL
@@ -466,7 +439,6 @@ def test_model_params_and_credentials_reach_the_backend(
 def test_credential_layers_resolve_through_the_estimator(
     fake_backend: FakeBackend,
 ) -> None:
-    """The estimator param outranks the context, which outranks the environment."""
     fake_backend.chat_script = "positive"
     labels = ["negative", "positive"]
 
@@ -485,7 +457,6 @@ def test_credential_layers_resolve_through_the_estimator(
 def test_an_aliased_estimator_never_falls_back_to_the_provider_key(
     fake_backend: FakeBackend,
 ) -> None:
-    """An unresolved alias is a configuration error, not a filled sample failure."""
     estimator = ToyClassifier(alias="team_a").fit(None, ["negative", "positive"])
 
     with pytest.raises(MissingCredentialError, match="team_a"):
@@ -518,9 +489,6 @@ def test_embedding_requests_go_through_the_same_path(
     assert vectors.shape == (2, 16)
     assert [call.kind for call in fake_backend.calls] == ["embed", "embed"]
     assert fake_backend.calls[0].api_key == "fake-key"
-
-
-# --- concurrency -------------------------------------------------------------
 
 
 def test_results_keep_the_input_order(fake_backend: FakeBackend) -> None:
@@ -614,9 +582,6 @@ def test_progress_is_shown_only_when_asked(
 
     ToyClassifier(verbose=1).fit(None, ["positive"]).predict(texts)
     assert "ToyClassifier" in capsys.readouterr().err
-
-
-# --- error policy ------------------------------------------------------------
 
 
 def fail_one_sample(failing: str) -> Any:
@@ -720,9 +685,6 @@ def test_reports_describe_the_most_recent_operation_only(
     assert estimator.errors_ == ()
     assert estimator.usage_.last.failures == 0
     assert estimator.usage_.total.failures == 1
-
-
-# --- usage and telemetry -----------------------------------------------------
 
 
 def test_usage_is_reported_per_operation_and_cumulatively(
@@ -835,9 +797,6 @@ def test_predictions_work_without_opentelemetry_installed(
     assert list(predictions) == ["positive"]
 
 
-# --- credentials in serialized forms -----------------------------------------
-
-
 def test_pickling_strips_the_connection_config(fake_backend: FakeBackend) -> None:
     fake_backend.chat_script = "positive"
     estimator = ToyClassifier(
@@ -861,7 +820,6 @@ def test_pickling_strips_the_connection_config(fake_backend: FakeBackend) -> Non
 def test_a_stripped_estimator_needs_a_credential_again(
     fake_backend: FakeBackend, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A missing key is a configuration error, never N filled sample failures."""
     fake_backend.chat_script = "positive"
     estimator = ToyClassifier(api_key="sk-secret").fit(None, ["negative", "positive"])
     restored = pickle.loads(pickle.dumps(estimator))
@@ -871,9 +829,6 @@ def test_a_stripped_estimator_needs_a_credential_again(
         restored.predict(["I love it"])
 
     assert restored.errors_ == ()
-
-
-# --- credential discovery ----------------------------------------------------
 
 
 def test_an_estimator_reports_its_own_provider_and_alias() -> None:

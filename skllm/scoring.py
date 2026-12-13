@@ -6,9 +6,6 @@ both ends — a score outside the scale is clamped into it, since a judge saying
 15 out of 10 still means the top of the range — while an answer that is no
 number at all is a sample failure rather than a score nobody can distinguish
 from a real one.
-
-A System One model rates on discrete levels instead: every whole number of the
-scale becomes one, and its probability-weighted level is the score.
 """
 
 from __future__ import annotations
@@ -35,10 +32,8 @@ __all__ = ["RubricScorer"]
 
 DEFAULT_SCALE = (0, 10)
 
-#: How much of an unusable answer an error message quotes.
 _QUOTED_ANSWER_CHARS = 200
 
-#: The id the scorer asks its one System One question under.
 _SCORE_ID = "score"
 
 #: The answer shape the judge is constrained to. The scale itself is not a schema
@@ -54,11 +49,6 @@ _SCORE_SCHEMA: dict[str, Any] = {
 
 class RubricScorer(RegressorMixin, StatelessMixin, BasePromptEstimator):
     """Score each text against a free-text rubric, on a numeric scale.
-
-    ``rubric`` states what earns which score, in whatever detail the task needs;
-    ``scale`` is the ``(minimum, maximum)`` pair the answers live between,
-    ``(0, 10)`` by default. Scores come back as floats, with ``NaN`` marking the
-    samples the model could not be made to answer for.
 
     A System One model needs a scale of whole numbers with no more steps than
     it has levels, e.g. ``(1, 10)``.
@@ -101,7 +91,6 @@ class RubricScorer(RegressorMixin, StatelessMixin, BasePromptEstimator):
         self.scale = scale
 
     def predict(self, X: Any) -> np.ndarray:
-        """Score every text, ``NaN`` where the sample failed."""
         self._check_ready()
         texts = as_texts(X)
         system_one = self._system_one()
@@ -152,7 +141,6 @@ class RubricScorer(RegressorMixin, StatelessMixin, BasePromptEstimator):
         return min(max(float(score), minimum), maximum)
 
     def _rate(self, text: str, *, levels: list[float]) -> float:
-        """Score a text on a System One model's discrete levels."""
         question = {
             "type": "score",
             "instructions": {"rubric": self._rubric(), "question": RUBRIC_QUESTION},
@@ -168,11 +156,9 @@ class RubricScorer(RegressorMixin, StatelessMixin, BasePromptEstimator):
             raise BackendError(
                 f"The model answered without a numeric 'score': {_quote(answer)}."
             )
-        # The answer is the expected level index; levels are one apart.
         return min(max(levels[0] + float(level), levels[0]), levels[-1])
 
     def _levels(self, backend: SystemOneBackend) -> list[float]:
-        """Every whole number of the scale, one System One level each."""
         minimum, maximum = self._bounds()
         steps = maximum - minimum
         if (
@@ -189,7 +175,6 @@ class RubricScorer(RegressorMixin, StatelessMixin, BasePromptEstimator):
         return [minimum + step for step in range(int(steps) + 1)]
 
     def _rubric(self) -> str:
-        """The validated criteria the judge scores against."""
         rubric = self.rubric
         if not isinstance(rubric, str) or not rubric.strip():
             raise ValueError(
@@ -200,7 +185,6 @@ class RubricScorer(RegressorMixin, StatelessMixin, BasePromptEstimator):
         return rubric
 
     def _bounds(self) -> tuple[float, float]:
-        """The validated ``(minimum, maximum)`` every score is clamped into."""
         scale = self.scale
         if not isinstance(scale, (tuple, list)) or len(scale) != 2:
             raise TypeError(

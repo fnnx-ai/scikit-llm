@@ -1,9 +1,3 @@
-"""Default prompt template for the named-entity tagging task.
-
-Every placeholder a template uses is part of the task's documented set, which
-``prompt_template`` overrides are validated against.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -30,7 +24,6 @@ Text sample:
 
 
 def render_entities(entities: Mapping[str, str]) -> str:
-    """Show each category as the tag that marks it, then what it covers."""
     return "\n".join(
         f"- <{label}>...</{label}>: {description}"
         for label, description in entities.items()

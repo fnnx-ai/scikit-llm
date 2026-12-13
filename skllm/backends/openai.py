@@ -1,5 +1,3 @@
-"""The OpenAI adapter, which also serves Ollama and OpenAI-compatible endpoints."""
-
 from __future__ import annotations
 
 import re
@@ -165,8 +163,6 @@ class OpenAIBackend(BaseBackend):
 
 
 class OllamaBackend(OpenAIBackend):
-    """The OpenAI adapter pointed at Ollama's OpenAI-compatible endpoint."""
-
     provider: ClassVar[str] = "ollama"
     credential_env_var: ClassVar[str | None] = None
     default_base_url: ClassVar[str | None] = OLLAMA_BASE_URL
@@ -181,9 +177,7 @@ class OllamaBackend(OpenAIBackend):
 
 
 def _ollama_url(base_url: str | None) -> str:
-    """Turn an ``OLLAMA_HOST``-style host into an OpenAI-compatible base URL.
-
-    A bare host carries Ollama's own default port, as its clients assume: a plain
+    """A bare host carries Ollama's own default port, as its clients assume: a plain
     ``OLLAMA_HOST=my-server`` means 11434, not 80. An explicit ``https`` host is
     left alone — that is a fronted deployment on 443.
     """
