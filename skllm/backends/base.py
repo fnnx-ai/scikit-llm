@@ -471,7 +471,14 @@ _UNSUPPORTED_HINTS = (
     "unknown parameter",
     "only be set",
     "not allowed",
+    "deprecated",
 )
+
+#: Names a provider's error uses for a param skllm sends under another name: a
+#: proxy translating reasoning_effort to Gemini blames its thinking_budget.
+_PARAM_ALIASES: dict[str, tuple[str, ...]] = {
+    "reasoning_effort": ("thinking_budget", "thinking budget"),
+}
 
 
 def named_unsupported_param(message: str, names: Iterable[str]) -> str | None:
@@ -479,7 +486,14 @@ def named_unsupported_param(message: str, names: Iterable[str]) -> str | None:
     lowered = message.lower()
     if not any(hint in lowered for hint in _UNSUPPORTED_HINTS):
         return None
-    return next((name for name in names if name in lowered), None)
+    return next(
+        (
+            name
+            for name in names
+            if any(alias in lowered for alias in (name, *_PARAM_ALIASES.get(name, ())))
+        ),
+        None,
+    )
 
 
 def request_args(params: Mapping[str, Any], accepted: frozenset[str]) -> dict[str, Any]:

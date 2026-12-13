@@ -272,6 +272,16 @@ def test_a_rejected_temperature_is_stripped_once_and_remembered(
     ]
 
 
+def test_a_deprecated_temperature_is_stripped(
+    stub: StubAnthropic, api_key: str
+) -> None:
+    stub.answers = [unsupported("`temperature` is deprecated for this model.")]
+
+    assert AnthropicBackend().chat("claude-haiku-5-5", PROMPT).content == "positive"
+
+    assert [("temperature" in request) for request in stub.requests] == [True, False]
+
+
 def test_thinking_suppresses_the_temperature_default_without_poisoning_the_model(
     stub: StubAnthropic, api_key: str
 ) -> None:

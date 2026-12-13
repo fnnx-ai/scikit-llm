@@ -383,6 +383,34 @@ def test_unsupported_params_are_recognized_without_a_param_field(
     assert "reasoning_effort" not in stub.requests[1]
 
 
+def test_a_rejected_thinking_budget_strips_reasoning_effort(
+    stub: StubOpenAI, api_key: str
+) -> None:
+    """A LiteLLM proxy nests the upstream Gemini error, which blames thinking_budget."""
+    stub.answers = [
+        api_error(
+            BadRequestError,
+            400,
+            body={
+                "code": "400",
+                "message": "The server could not understand the request.",
+                "extra": {
+                    "error": {
+                        "message": "litellm.BadRequestError: Vertex_aiException - "
+                        "The model does not support setting thinking_budget to 0."
+                    }
+                },
+            },
+        )
+    ]
+
+    OpenAIBackend().chat("gemini-2.5-pro", PROMPT)
+
+    assert "reasoning_effort" in stub.requests[0]
+    assert "reasoning_effort" not in stub.requests[1]
+    assert stub.requests[1]["temperature"] == 0
+
+
 def test_other_bad_requests_are_not_retried(stub: StubOpenAI, api_key: str) -> None:
     stub.answers = [api_error(BadRequestError, 400, body={"message": "context length"})]
 

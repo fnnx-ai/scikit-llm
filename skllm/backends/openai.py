@@ -144,8 +144,10 @@ class OpenAIBackend(BaseBackend):
         if isinstance(param, str) and param in self.injected_defaults:
             return param
 
+        # The whole body, not just its message: proxies such as LiteLLM
+        # nest the upstream provider's error below a generic one of their own.
         body = exc.body
-        message = str(body.get("message", "")) if isinstance(body, dict) else str(exc)
+        message = str(body) if isinstance(body, dict) else str(exc)
         return named_unsupported_param(message, self.injected_defaults)
 
     def _client(self, settings: ResolvedConnection) -> OpenAI:
