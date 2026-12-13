@@ -32,7 +32,6 @@ def get_classification_dataset() -> tuple[list[str], list[str]]:
         r"'Beneath the Surface' was pretty run-of-the-mill. The plot was decent, the performances were okay, but it wasn't particularly memorable. It was an okay movie.",
     ]
 
-
     y = (
         ["positive" for _ in range(10)]
         + ["negative" for _ in range(10)]
